@@ -275,6 +275,40 @@ class RubricTests(unittest.TestCase):
         self.assertEqual(text.count("No sources returned; human review is required."), 2)
         self.assertFalse((output.parent / "approval.json").exists())
 
+    def test_extraction_flushes_telemetry_and_reports_value_error_details(self):
+        import contextlib
+        import io
+
+        document = Document()
+        document.add_paragraph("Question 1: Describe a concept. Maximum 2 marks.")
+        document.save(self.root / "source.docx")
+        self.config["exam"]["marking_scheme"] = "source.docx"
+        self.exam.write_text(yaml.safe_dump(self.config))
+        model = self.root / "config.yaml"
+        model.write_text(yaml.safe_dump({
+            "vertex_ai": {"use_vertexai": True}, "models": {"marking_scheme": "gemini-3.8-flash"},
+        }))
+        arguments = [
+            "extract-rubric", "--exam", str(self.exam), "--model-config", str(model),
+            "--project", "test-project", "--location", "global", "--confirm-cost",
+        ]
+        stderr = io.StringIO()
+        with patch("handwriting_grader.rubric.genai.Client") as constructor, \
+             contextlib.redirect_stderr(stderr):
+            client = constructor.return_value.__enter__.return_value
+            client.models.generate_content.return_value = SimpleNamespace(
+                parsed=None,
+                text="",
+                candidates=[SimpleNamespace(finish_reason="MAX_TOKENS")],
+                usage_metadata=SimpleNamespace(prompt_token_count=10, candidates_token_count=5, total_token_count=15),
+            )
+            self.assertEqual(main(arguments), 1)
+            config_used = client.models.generate_content.call_args.kwargs["config"]
+            self.assertEqual(config_used.max_output_tokens, 65536)
+        self.assertIn("Empty model response (finish_reason=MAX_TOKENS)", stderr.getvalue())
+        self.assertTrue((self.root / "output" / "grading" / "telemetry" / "gemini_usage.jsonl").exists())
+        self.assertFalse((self.root / "output" / "rubric").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

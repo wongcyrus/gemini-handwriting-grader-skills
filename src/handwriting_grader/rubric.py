@@ -227,7 +227,7 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
         def compute():
             t0 = time.monotonic()
             rubric_config = {
-                "temperature": 0, "max_output_tokens": 16384,
+                "temperature": 0, "max_output_tokens": 65536,
                 "response_mime_type": "application/json", "response_schema": ExtractedRubric,
             }
             think_cfg = get_thinking_config(model, is_reasoning=True)
@@ -247,8 +247,14 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
                     usage_metadata=getattr(response, "usage_metadata", None),
                     duration_sec=time.monotonic() - t0,
                 )
-            return (ExtractedRubric.model_validate(response.parsed) if response.parsed is not None
-                    else ExtractedRubric.model_validate_json(response.text)).model_dump()
+            if response.parsed is not None:
+                return ExtractedRubric.model_validate(response.parsed).model_dump()
+            raw_text = getattr(response, "text", None)
+            if not raw_text:
+                candidates = getattr(response, "candidates", None) or []
+                finish = getattr(candidates[0], "finish_reason", None) if candidates else None
+                raise ValueError(f"Empty model response (finish_reason={finish})")
+            return ExtractedRubric.model_validate_json(raw_text).model_dump()
 
         def validate(value):
             extracted = ExtractedRubric.model_validate(value)

@@ -525,7 +525,21 @@ def main(argv=None):
             )
             tracker.flush_jsonl(output.parent / "telemetry")
             tracker.write_cost_report(output.parent)
+        except ValueError as exc:
+            if tracker.traces:
+                from .regions import resolve_path
+                fallback_dir = resolve_path(path.parent, config["exam"]["output_dir"]) / "grading"
+                tracker.flush_jsonl(fallback_dir / "telemetry")
+                tracker.write_cost_report(fallback_dir)
+            print(f"Rubric extraction failed ({type(exc).__name__}: {exc}); requests may have incurred charges.",
+                  file=sys.stderr)
+            return 1
         except Exception as exc:
+            if tracker.traces:
+                from .regions import resolve_path
+                fallback_dir = resolve_path(path.parent, config["exam"]["output_dir"]) / "grading"
+                tracker.flush_jsonl(fallback_dir / "telemetry")
+                tracker.write_cost_report(fallback_dir)
             print(f"Rubric extraction failed ({type(exc).__name__}); requests may have incurred charges.",
                   file=sys.stderr)
             return 1
