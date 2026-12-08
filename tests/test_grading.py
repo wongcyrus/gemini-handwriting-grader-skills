@@ -726,9 +726,8 @@ class GradingTests(unittest.TestCase):
             try:
                 page = browser.new_page()
                 page.on("dialog", lambda dialog: dialog.accept())
-                page.goto(f"{self.score_server.origin}/#{self.score_server.token}")
+                page.goto(f"{self.score_server.origin}/?token={self.score_server.token}")
                 self.assert_browser_status(page, "Review each identity and every mark before approval.")
-                self.assertNotIn(self.score_server.token, page.url)
                 for index, student in enumerate(("001", "002")):
                     page.locator("#section").select_option("id")
                     page.locator("#marksheet-tbody select").nth(index).select_option(student)

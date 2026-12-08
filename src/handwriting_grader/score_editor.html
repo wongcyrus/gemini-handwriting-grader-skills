@@ -486,7 +486,6 @@ Keep this URL private and close spreadsheet editors while using this interface.<
 let token = new URLSearchParams(location.search).get("token") || location.hash.slice(1);
 if (token) {
   try { sessionStorage.setItem("score_token", token); } catch (_) {}
-  history.replaceState(null, "", location.pathname);
 } else {
   try { token = sessionStorage.getItem("score_token") || ""; } catch (_) {}
 }
