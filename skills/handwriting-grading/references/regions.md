@@ -57,6 +57,8 @@ approach, extended with subpixel similarity fitting for small content-scale chan
 At least three quadrants must agree; conflicting answer panels cannot independently
 move a correctly placed ID box. Confidence, convergence and final image agreement
 are checked. Uncertainty stops with exact PDF page/script numbers before model calls.
+Identical filtered ink maps, including blank or faint pages, are not evidence of
+alignment without enough reliable landmarks and also stop for inspection.
 There is no automatic page flipping, page reordering or perspective correction.
 
 Canvas normalization is bounded to output/input scale factors 0.9--1.1 with at

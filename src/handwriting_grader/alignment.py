@@ -118,7 +118,8 @@ def align_page(image, reference):
                 "canvas_scale": list(ratios), "translation": [0.0, 0.0],
                 "content_scale": 1.0, "rotation_degrees": 0.0}
     if np.array_equal(ref, cur):
-        return normalized, {**evidence, "corrected": original_size != reference.size, "confidence": 1.0}
+        _, confidence = _estimate(ref, cur, reference.size)
+        return normalized, {**evidence, "corrected": original_size != reference.size, "confidence": confidence}
     matrix, translation = np.eye(2), np.zeros(2)
     baseline = _similarity(ref, cur)
     aligned = normalized

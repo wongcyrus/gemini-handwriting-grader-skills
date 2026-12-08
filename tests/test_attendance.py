@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 from openpyxl import Workbook, load_workbook
+from PIL import Image, ImageDraw
 from pypdf import PdfWriter
 
 from handwriting_grader.attendance import approved_attendance, attendance_rows
@@ -35,12 +36,13 @@ class AttendanceTests(unittest.TestCase):
             sheet.append(student)
         book.save(self.root / "roster.xlsx")
         book.close()
-        pdf = PdfWriter()
-        for _ in range(4):
-            pdf.add_blank_page(width=200, height=300)
-        with (self.root / "scan.pdf").open("wb") as file:
-            pdf.write(file)
-        pdf.close()
+        page = Image.new("RGB", (200, 300), "white")
+        draw = ImageDraw.Draw(page)
+        for box in ((10, 10, 80, 70), (120, 10, 190, 70),
+                    (10, 230, 80, 290), (120, 230, 190, 290)):
+            draw.rectangle(box, outline="black", width=2)
+            draw.text((box[0] + 5, box[1] + 5), "Form", fill="black")
+        page.save(self.root / "scan.pdf", save_all=True, append_images=[page] * 3, resolution=72.0)
         write_rubric(self.root / "source.xlsx", [{
             "question_number": "1", "question_text": "Question",
             "marking_scheme": "Award two marks", "marks": 2,

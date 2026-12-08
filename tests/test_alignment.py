@@ -23,11 +23,22 @@ def form_image():
 
 
 class AlignmentTests(unittest.TestCase):
-    def test_identical_and_blank_pages_are_unchanged(self):
-        for image in (form_image(), Image.new("RGB", (800, 1000), "white")):
-            aligned, evidence = align_page(image, image.copy())
-            self.assertFalse(evidence["corrected"])
-            np.testing.assert_array_equal(np.asarray(aligned), np.asarray(image))
+    def test_identical_pages_with_landmarks_are_unchanged(self):
+        image = form_image()
+        aligned, evidence = align_page(image, image.copy())
+        self.assertFalse(evidence["corrected"])
+        np.testing.assert_array_equal(np.asarray(aligned), np.asarray(image))
+
+    def test_equal_ink_maps_without_landmarks_stop_instead_of_claiming_confidence(self):
+        reference = Image.new("RGB", (800, 1000), "white")
+        for size, faint in (((800, 1000), False), ((801, 1000), False),
+                            ((800, 1000), True), ((801, 1000), True)):
+            with self.subTest(size=size, faint=faint):
+                scan = Image.new("RGB", size, "white")
+                if faint:
+                    ImageDraw.Draw(scan).rectangle((300, 300, 500, 700), fill=(230, 230, 230))
+                with self.assertRaisesRegex(ScannerAlignmentError, "fewer than three reliable"):
+                    align_page(scan, reference)
 
     def test_recovers_shift_without_changing_original(self):
         reference = form_image()

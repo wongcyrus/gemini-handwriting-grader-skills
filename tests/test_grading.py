@@ -286,6 +286,30 @@ class GradingTests(unittest.TestCase):
         provider.assert_not_called()
         self.assertFalse((self.root / "output" / "grading").exists())
 
+    def test_scanner_without_landmarks_stops_before_model_calls(self):
+        from PIL import ImageDraw
+
+        regions = self.root / "output" / "regions"
+        images = regions / "images"
+        with Image.open(images / "1.jpg") as image:
+            size = image.size
+        Image.new("RGB", size, "white").save(images / "1.jpg")
+        manifest_path = regions / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["pages"][1]["sha256"] = file_hash(images / "1.jpg")
+        atomic_json(manifest_path, manifest)
+        scan = Image.new("RGB", (size[0] + 1, size[1]), "white")
+        ImageDraw.Draw(scan).rectangle((40, 100, 200, 300), fill=(230, 230, 230))
+        faint = self.root / "faint-scan.jpg"
+        scan.save(faint, quality=100)
+        pages = [images / "0.jpg", faint, images / "0.jpg", images / "1.jpg"]
+        provider = Mock()
+        with patch("handwriting_grader.grading.render_pdf_to_images", return_value=pages):
+            with self.assertRaisesRegex(ValueError, r"uncertain at PDF page 2 \(Script #1\).*fewer than three"):
+                self.run_grading(provider)
+        provider.assert_not_called()
+        self.assertFalse((self.root / "output" / "grading").exists())
+
     def test_scanner_evidence_must_match_images_before_model_calls(self):
         def change_registered_page(*args):
             pages = render_scripts(*args)
