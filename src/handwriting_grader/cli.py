@@ -865,7 +865,7 @@ def main(argv=None):
         except (OSError, ValueError, KeyError) as exc:
             print(f"Cannot start grading editor: {exc}", file=sys.stderr)
             return 1
-        print(f"Open {server.origin}/#{server.token}", flush=True)
+        print(f"Open {server.origin}/?token={server.token}", flush=True)
         print("Press Ctrl+C to stop the local editor.", flush=True)
         try:
             server.serve_forever()
@@ -1483,7 +1483,7 @@ def main(argv=None):
         except (OSError, ValueError, KeyError) as exc:
             print(f"Cannot start region editor: {exc}", file=sys.stderr)
             return 1
-        print(f"Open {server.origin}/#{server.token}", flush=True)
+        print(f"Open {server.origin}/?token={server.token}", flush=True)
         print("Press Ctrl+C to stop the local editor.", flush=True)
         try:
             server.serve_forever()

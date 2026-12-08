@@ -137,7 +137,7 @@ Boxes cover the whole answer area. AI suggestions are optional and must be revie
 </main>
 <script>
 "use strict";
-let token = location.hash.slice(1);
+let token = new URLSearchParams(location.search).get("token") || location.hash.slice(1);
 if (token) {
   try { sessionStorage.setItem("region_token", token); } catch (_) {}
   history.replaceState(null, "", location.pathname);
