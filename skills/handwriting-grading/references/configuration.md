@@ -6,7 +6,8 @@ from its directory. Inspect existing exam/model files and approval bindings firs
 Reuse VERIFIED values and clear stage selections; ask only for unresolved,
 stage-needed decisions. Do not repeat setup because a new stage starts.
 Offline preparation/review does not require model credentials. Defer optional
-embedding, image and email settings until those stages are requested.
+embedding, image and email settings until selected. Proactively offer those
+branches at their checkpoints; an unset configuration is not a declined choice.
 
 | Field | User decision or check |
 |---|---|
@@ -121,6 +122,30 @@ No root model/image configuration template is assumed: use existing verified
 settings and the installed CLI/config schema, not links to nonexistent templates.
 The advanced-report image adapter is not a standalone image-generation skill;
 an unrelated skill/provider is not a substitute and has its own consent contract.
+
+Image budgets use `image_options: {max_requests: 100}` (integer 1..100).
+Paid infographic previews bind the exam, current grading/analysis approvals,
+image configuration, request plan and local teaching-content hashes. Changing
+any of them requires a fresh preview and consent, not a new wrapper.
+First create an incomplete content scaffold with `prepare-infographic-content`,
+then fill every class/question section with source-supported readable teaching
+statements and a process/combine/comparison/pathway/hub visual.
+The content YAML binds `analysis_approval_sha256`; placeholders are rejected.
+
+Image prompts transmit only aggregate marks, not identities, answers or analysis
+text. Gemini generates backgrounds; local code adds the selected teaching diagram.
+Preserve and distinguish unmodified originals and local composites. For offline
+`--reuse-infographics`, choose a completed same-analysis report with verified
+original hashes and a new report name. Neither image settings nor `--confirm-cost`
+may accompany reuse. Legacy cache presence alone does not establish provenance.
+
+Pricing research remains assistant-owned: independently review current official
+Vertex rates at https://cloud.google.com/vertex-ai/generative-ai/pricing.
+Use official metadata/API evidence where applicable, with public model identifiers
+only; a listing, configured rate or cached estimate is not current billing proof.
+This Gemini CLI has no AWS `lookup-prices` command or boto3 pricing dependency.
+Do not ask the teacher to invent prices or send a paid diagnostic to discover them.
+Missing or ambiguous rates remain unpriced; review and inference consent are separate.
 
 Enabled caches apply to `ocr`, `grading`, `batch_grading`, `moderation`,
 `annotation`, `marking_scheme` extraction and `analytics`; they

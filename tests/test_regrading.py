@@ -455,6 +455,16 @@ class RegradingTests(unittest.TestCase):
         checkpoint = self.root / "output" / "runs" / "child" / "grading" / "results.json"
         before = json.loads(checkpoint.read_text())
         self.assertEqual(sum(row["question"] == "Q1" for row in before["marks"]), 1)
+        from handwriting_grader.guidance import workflow_plan
+        from handwriting_grader.grading import retry_grading
+        action = workflow_plan(self.config, self.root, self.exam, run_id="child")["next_action"]
+        self.assertEqual(action["command"][1], "resume-grading")
+        self.assertEqual(action["command"][-2:], ["--run", "child"])
+        with self.assertRaisesRegex(ValueError, "resume-grading"):
+            retry_grading(self.config, self.root, self.exam, {"students": 2},
+                          run_id="child", provider_factory=FakeGrader)
+        self.assertEqual(json.loads(checkpoint.read_text()), before)
+        self.assertFalse((checkpoint.parent / "review.xlsx").exists())
         resume_args = ["resume-grading", "--exam", str(self.exam), "--run", "child"]
         self.assertEqual(main(resume_args), 1)
         self.assertEqual(json.loads(checkpoint.read_text()), before)

@@ -6,7 +6,7 @@ description: >-
   rubric and bounding-box review, grading review, reports, or safe planning
   of student-score distribution. Does not provide a general OCR service or
   authorize automated grading or email.
-version: 1
+version: 2
 ---
 
 # Human-reviewed handwriting grading
@@ -31,6 +31,64 @@ grounded verification, reviewed AI analysis, supported grading recovery, caches,
 child regrading and gated email are available. Check installed CLI help before
 using an enhanced command. If unavailable, explain the missing implementation;
 never simulate success, use notebooks as a workaround, or claim approval.
+
+## Reuse-first execution contract
+
+Default to running this existing skill, not developing a replacement.
+"Grade this exam", "next step" and "you are the skill tester" do not authorize
+runtime rewrites, a new OCR stage or another inference framework.
+
+Before each stage, read the current index, run `workflow-plan --exam EXAM --json`,
+inspect `capabilities --json` and the installed `handwriting-grader COMMAND --help`,
+and follow the existing [CLI helpers](../../src/handwriting_grader/cli.py).
+Explain the current gate, unresolved choice and next supported command. Reuse
+valid artifacts, approvals and recorded choices instead of starting again.
+The planner identifies missing required flags, including Vertex project/location;
+an incomplete suggested command is not ready for execution.
+
+Separate instruction repair from implementation repair. Updating skill guidance
+does not authorize changing source, adding a stage or upgrading dependencies.
+For an implementation defect, explain the existing path and smallest repair,
+obtain bounded development authorization, then patch and offline-test that path.
+If a capability is missing, disclose it and offer the supported/manual route.
+There is no standalone OCR-review or independent answer cross-check command;
+do not create one during skill execution. Cost consent and human review are not
+development authorization.
+
+Every paid operation must use this checkout's documented grading CLI. Never
+replace it with `python -c`, notebooks, `runpy`, monkey-patching, direct SDK calls
+or an ad hoc inference wrapper, even for diagnostics or synthetic-image tests.
+If no supported command exists, stop and inspect saved diagnostics; do not send
+trial requests. Read-only metadata and official pricing research remain separate
+from inference. Label offline assistant-authored drafts honestly, never as model
+results or approval.
+
+## Mandatory optional-choice checkpoints
+
+Assume the teacher does not know the available options. At start/resume, explain
+the required roadmap and optional branches. Ask unresolved choices through the
+available structured question tool, in plain language:
+
+| Checkpoint | Choices to offer |
+|---|---|
+| Before preparation | Printable answer sheets, reviewed attendance, rubric import versus paid extraction, cited fact-checking, manual regions versus paid suggestions |
+| After grading, before score review | No grouping, free word-overlap grouping, or paid meaning-based grouping (embeddings) |
+| After score approval | Marked PDFs/scorebooks, statistics, paid AI feedback, Word/PPT, visual infographics, Moodle export, email and retention/archive |
+| After analysis approval | Text-only Office reports, new paid infographic backgrounds, or offline reuse of verified existing images; explain the teaching purpose |
+
+Explain purpose, offline/paid status, prerequisites and what changes. Stop for
+unresolved choices; "next step", silence, a configuration default or an existing
+artifact is not a decline or consent. Free does not mean mandatory. Selecting
+analysis or Word/PPT does not select infographics; grouping never approves marks.
+
+Use `workflow-plan` to obtain supported values. After the actual decision, use
+`record-choice --exam EXAM --option grouping --selection semantic
+--reason "Explicit teacher decision" --confirm-choice`. Choices persist in the
+private run-bound `workflow-choices.json`, with history and reasons, as `undecided`,
+`selected`, `skipped` or `not applicable`. This is not an exam configuration,
+approval, optional-choice wizard or paid-consent record. Reuse explicit decisions
+on resume; do not infer historical choices from outputs or repeat settled questions.
+Later-stage choices must still wait for their prerequisites and separate gates.
 
 ## Safety and cost governance
 
@@ -68,8 +126,8 @@ never simulate success, use notebooks as a workaround, or claim approval.
 ## Private teacher output index
 
 Once `exam.output_dir` exists, maintain a self-contained, offline `index.html`
-there. This is an **assistant-maintained private guide**, not CLI-generated output
-or an approval record. Refresh on resume and after **every output change,
+using `build-index --exam EXAM [--run CHILD]`. This is a **private navigation
+guide**, not an approval record. Refresh on resume and after **every output change,
 failure, archive or cleanup**, before presenting the outcome. Link the page and
 explain that it opens in a normal browser without a server or internet.
 
@@ -81,6 +139,9 @@ content outside the single managed section. Do not replace an unmanaged index.
 If maintenance fails, report it and provide actual output links directly.
 Follow [output-index instructions](references/output-index.md). Updating the guide
 must never trigger a model call, retry, approval, email or deletion.
+Keep the fixed stage order, recorded decisions, current hash-bound gates,
+deliverables, unresolved flags and next supported action. Preserve earlier
+managed guidance as historical rather than presenting it as current approval.
 
 ## Start or resume without repeating setup
 
@@ -88,7 +149,8 @@ Inspect existing exam/model settings, stage choices, manifests, approval binding
 and available session context first. Reuse VERIFIED values; ask only for unresolved
 settings needed by the requested stage, grouping related questions. Offline
 preparation/review does not need credentials or a complete model profile.
-Defer embeddings, image generation and email settings until requested. Do not
+Defer embeddings, image generation and email settings until selected, while
+proactively explaining those options at their checkpoints. Do not
 rewrite an approved configuration to add an optional stage.
 
 This table is orientation, **not evidence of approval**. Resolve attendance's
@@ -156,7 +218,8 @@ checkpoint filename or overwriting a run.
    supported recovery. Use SDK retries, never blind retry loops.
    Incomplete and completed recovery branches are distinct; see
    [grading recovery](references/grading.md#failure-recovery).
-7. `cluster-answers` and `review-grading` default offline, using cached/local
+7. First ask no grouping, free word matching or paid semantic embeddings, and
+   record the explicit choice. `cluster-answers` and `review-grading` default offline, using cached/local
    lexical grouping. Paid embeddings require `--preview-embedding`, optional
    `--model-config`, then new consent with `--confirm-cost --revision REVISION`;
    the printed **Review and configuration revision** binds both review/grading
@@ -178,7 +241,8 @@ checkpoint filename or overwriting a run.
      compatible with `--no-infographics`; paid images need explicit
      `--infographics --confirm-cost`, separate image settings as needed, and
      a fresh `--report-name` if preserving another version. Keep approved analysis
-     configuration, editable content and full speaker notes unchanged.
+     configuration and full speaker notes unchanged. Text-only slides remain
+     editable; illustrated labels are edited in source YAML and rebuilt.
    - **Moodle/LMS (`moodle-export`)**: offline PDFs and optional CSV/ZIP upload.
    - **Email**: exact preview -> separate preview approval -> separately
      authorized send, following [email](references/email.md).
@@ -189,6 +253,58 @@ checkpoint filename or overwriting a run.
    cleanup as permission to remove approval-bound evidence.
 10. For a selected-question regrade, follow [regrading](references/regrading.md):
     approved parent, new child, separate cost consent and fresh complete review.
+
+## Assistant-launched interactive review
+
+For regions and scores, the assistant must start the existing `review-regions`
+or `review-grading` CLI, verify that its localhost server is running and responsive,
+and provide the actual full token-bearing link privately. Do not ask the teacher
+to launch the server or substitute a static screenshot for the interactive editor.
+Preserve keyboard review, correction and approval controls. Keep the server alive
+while the teacher reviews, then stop that exact process when finished. If the host
+cannot keep a server available, explain that limitation rather than claiming success.
+Launching an editor never approves anything or enables paid embeddings by itself.
+
+## Useful infographics and offline reuse
+
+After approved analysis, use `prepare-infographic-content --exam EXAM --output
+/private/new-content.yaml` to create an incomplete, approval-bound scaffold.
+Fill source-supported misconceptions, correct concepts and teaching actions,
+with short labels and explicit relationships. The scaffold is not generated
+teaching content or approval, and placeholders cannot generate a report.
+
+Use process, combination, comparison, pathway or hub diagrams. Gemini generates
+only decorative backgrounds from aggregate reviewed statistics; local code adds
+readable teaching labels and icons. The labels are not transmitted to the image
+model. Illustrated presentations use full-slide 16:9 visuals rather than duplicate
+text and image slides; DOCX includes the visuals and speaker notes retain analysis.
+Review every diagram and distinguish model originals from local composites.
+
+New images require `advanced-report --infographics`, a current data/cost preview,
+reviewed Vertex pricing and separate `--confirm-cost`. Use `--infographic-content`
+when the plan is not at `ai-analysis/infographic-content.yaml`. Image request budgets
+use `image_options.max_requests` (1..100, default 100). Each image has one SDK attempt;
+failed/unknown charges are not free, and incomplete reports cannot be reused.
+
+For a new rendering without inference, use `advanced-report --reuse-infographics
+/private/output/ai-analysis/old-report --report-name new-report
+--infographic-content /private/new-content.yaml`. The completed source must belong
+to this same current analysis approval and contain matching original-image hashes.
+Old unverified caches are not proof of safe reuse. Do not combine reuse with paid
+flags or image overrides. Originals are copied byte-for-byte, source reports stay
+unchanged, and both original and composite hashes/provenance are recorded.
+
+## Optional execution policy
+
+The registered `.github/hooks/handwriting-grading.json` calls `guard-tool`.
+It is opt-in: set `HANDWRITING_SKILL_MODE=run` and
+`HANDWRITING_SKILL_WRITE_ROOTS` to a JSON array of private writable paths.
+It allows supported CLI/help and reads, rejects replacement wrappers, notebook
+execution, source edits and writes outside those roots, and asks for explicit
+review/cost/send/delete confirmations. Development uses a separate authorized
+mode, not skill execution. The hook is not a sandbox or proof of authorization;
+disabled hooks, timeouts, unregistered hosts or unsupported tool events can limit
+enforcement. Do not silently enable it or change its roots for the teacher.
 
 See [workflow gates](references/workflow.md) and
 [flow and notebook parity](references/flow-and-parity.md) for supporting details.

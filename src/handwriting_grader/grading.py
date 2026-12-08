@@ -851,6 +851,22 @@ def check_student_ids(target, scripts, expected_ids, student_count, boxes, strid
         )
 
 
+def validate_grading_checkpoint(results, questions, students):
+    expected_questions = {question_key(q["question_number"]) for q in questions}
+    scripts = {row["script_index"]: row for row in results["scripts"]}
+    marks = {(row["script_index"], question_key(row["question"])): row for row in results["marks"]}
+    moderated = results.get("moderated_questions")
+    if (results.get("checkpoint_version") != 1 or not isinstance(moderated, list)
+            or len(scripts) != len(results["scripts"]) or len(marks) != len(results["marks"])
+            or any(type(i) is not int or i not in range(students) for i in scripts)
+            or any(type(i) is not int or i not in range(students) or q not in expected_questions
+                   for i, q in marks)
+            or len(set(moderated)) != len(moderated) or not set(moderated).issubset(expected_questions)
+            or any((i, key) not in marks for key in moderated for i in range(students))):
+        raise ValueError("Grading checkpoint is invalid or predates resumable runs")
+    return scripts, marks, moderated
+
+
 def continue_grading(target, results, questions, boxes, summary, stride, models, project, location, provider_factory,
                      cache_agents, cache_root, metadata_fields, attendance_guard, effective_crops=None,
                      mode="batch", batch_concurrency=3, metadata_candidates=None, metadata_roster=None,
@@ -862,18 +878,7 @@ def continue_grading(target, results, questions, boxes, summary, stride, models,
         raise ValueError("Batch concurrency must be a positive integer")
     if continue_on_image_policy_block and mode != "batch":
         raise ValueError("Continuing after an image policy block requires batch mode")
-    expected_questions = {question_key(q["question_number"]) for q in questions}
-    scripts = {row["script_index"]: row for row in results["scripts"]}
-    marks = {(row["script_index"], question_key(row["question"])): row for row in results["marks"]}
-    moderated = results.get("moderated_questions")
-    if (results.get("checkpoint_version") != 1 or not isinstance(moderated, list)
-            or len(scripts) != len(results["scripts"]) or len(marks) != len(results["marks"])
-            or any(type(i) is not int or i not in range(summary["students"]) for i in scripts)
-            or any(type(i) is not int or i not in range(summary["students"]) or q not in expected_questions
-                   for i, q in marks)
-            or len(set(moderated)) != len(moderated) or not set(moderated).issubset(expected_questions)
-            or any((i, key) not in marks for key in moderated for i in range(summary["students"]))):
-        raise ValueError("Grading checkpoint is invalid or predates resumable runs")
+    scripts, marks, moderated = validate_grading_checkpoint(results, questions, summary["students"])
     image_dir = target / "images"
     if metadata_fields not in (["ID", "CLASS"], ["ID", "CLASS", "NAME"]):
         raise ValueError("Grading checkpoint has invalid metadata fields")
@@ -1455,6 +1460,13 @@ def inspect_retry_grading(config, config_dir, config_path, run_id=None,
 
     questions_by_key = {question_key(q["question_number"]): q for q in questions}
 
+    expected_scripts = set(range(len(results["scripts"])))
+    expected_pairs = {(index, key) for index in expected_scripts for key in questions_by_key}
+    actual_pairs = [(mark["script_index"], question_key(mark["question"])) for mark in results["marks"]]
+    if ({script["script_index"] for script in results["scripts"]} != expected_scripts
+            or len(actual_pairs) != len(expected_pairs) or set(actual_pairs) != expected_pairs):
+        raise ValueError("Grading coverage is incomplete; use resume-grading before retrying")
+
     # Check whether regions have been updated since grading ran
     regions_root = resolve_path(config_dir, config["exam"]["output_dir"]) / "regions"
     current_reg_hash = file_hash(regions_root / "approval.json") if (regions_root / "approval.json").is_file() else None
@@ -1730,7 +1742,7 @@ def retry_grading(config, config_dir, config_path, summary, run_id=None,
                 }
                 for m in q_marks if not m.get("grading_failed") and m.get("raw_mark") is not None
             ]
-            if len(entries) == len(q_marks):
+            if len(entries) == len(q_marks) == len(results["scripts"]):
                 guard()
                 try:
                     mod_resp = provider.moderate(target_question, entries)
@@ -1802,7 +1814,9 @@ def retry_grading(config, config_dir, config_path, summary, run_id=None,
             q_marks = [m for m in results["marks"] if m.get("question") == q_num]
             q_marks.sort(key=lambda m: m["script_index"])
 
-            if any(m.get("grading_failed") or m.get("raw_mark") is None for m in q_marks):
+            if ({m["script_index"] for m in q_marks} != {s["script_index"] for s in results["scripts"]}
+                    or len(q_marks) != len(results["scripts"])
+                    or any(m.get("grading_failed") or m.get("raw_mark") is None for m in q_marks)):
                 continue
 
             entries = [
@@ -1838,6 +1852,14 @@ def retry_grading(config, config_dir, config_path, summary, run_id=None,
         manifest_hash = file_hash(target / "manifest.json")
 
         # 6. Finalize review.xlsx
+        expected_pairs = {(index, key) for index in range(summary["students"]) for key in questions_by_key}
+        actual_pairs = [(mark["script_index"], question_key(mark["question"])) for mark in results["marks"]]
+        if (len(actual_pairs) != len(expected_pairs) or set(actual_pairs) != expected_pairs
+                or len(results["scripts"]) != summary["students"]
+                or {s["script_index"] for s in results["scripts"]} != set(range(summary["students"]))):
+            results["completed"] = False
+            save_retry_results()
+            raise ValueError("Grading coverage is incomplete; use resume-grading before retrying or publishing review")
         all_failed = [m for m in results["marks"] if m.get("grading_failed") or m.get("raw_mark") is None]
         if not all_failed:
             results["completed"] = True
@@ -1877,7 +1899,7 @@ def grade_exam(config, config_dir, config_path, model_config_path, project, loca
         raise ValueError("Grading student count does not match the approved attendance")
     models, model_hash = grading_models(model_config_path)
     cache_agents = [agent for agent in enabled_agents(Path(model_config_path))
-                    if agent in {"ocr", "grading", "moderation", "batch_grading"}]
+                    if agent in {"ocr", "grading", "moderation", "batch_grading", "batch_metadata_ocr"}]
     if file_hash(model_config_path) != model_hash:
         raise ValueError("Model configuration changed while loading")
     output = resolve_path(config_dir, config["exam"]["output_dir"])

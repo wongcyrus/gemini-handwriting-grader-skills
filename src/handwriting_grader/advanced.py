@@ -1,6 +1,7 @@
 """Generate and review AI analyses of approved grading."""
 
 import concurrent.futures
+import hashlib
 import json
 import re
 import statistics
@@ -383,11 +384,12 @@ def _add_markdown_to_frame(text_frame, md_text, max_chars=1450):
 
 
 def _generate_infographic(client, model, prompt, out_path: Path, label: str = ""):
-    """Generate and cache a clean 16:9 educational infographic PNG via Gemini image model (no auto-retry)."""
+    """Generate one validated PNG without retries or implicit cache reuse."""
     if out_path.exists():
-        return out_path, None
+        raise ValueError("Image output already exists; use verified offline report reuse")
     tracker = get_active_tracker()
     start = time.perf_counter()
+    resp = None
     try:
         resp = client.models.generate_content(
             model=model,
@@ -409,6 +411,13 @@ def _generate_infographic(client, model, prompt, out_path: Path, label: str = ""
             if inline and getattr(inline, "data", None):
                 image_data = inline.data
                 break
+        if image_data is None:
+            raise ValueError("No image data returned")
+        from .infographic_layout import validate_png
+        image_data = validate_png(image_data)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("xb") as file:
+            file.write(image_data)
         if tracker:
             tracker.record_call(
                 phase="infographics",
@@ -418,13 +427,13 @@ def _generate_infographic(client, model, prompt, out_path: Path, label: str = ""
                 duration_sec=duration,
                 images_count=int(image_data is not None),
             )
-        if image_data is None:
-            return None, "No image data returned"
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_bytes(image_data)
         return out_path, None
     except Exception as exc:
-        err = f"{type(exc).__name__}: {exc}"
+        if tracker:
+            tracker.record_failed_call("infographics", label or out_path.stem, model, exc,
+                                       time.perf_counter() - start,
+                                       usage_metadata=getattr(resp, "usage_metadata", None))
+        err = str(exc) if isinstance(exc, ValueError) else f"{type(exc).__name__}: {exc}"
         print(f"[Infographic] Failed {out_path.name}: {err}", flush=True)
         return None, err
 
@@ -447,26 +456,193 @@ def image_generation_settings(root, image_model=None, image_model_config=None):
     model = image_model or load_model_settings(model_config, "analytics_image")
     from .discovery import validate_model_eligibility
     validate_model_eligibility(model, agent="analytics_image")
-    return {"project": project, "location": location, "model": model,
+    options = settings.get("image_options", {})
+    budget = options.get("max_requests", 100) if isinstance(options, dict) else None
+    if type(budget) is not int or not 1 <= budget <= 100:
+        raise ValueError("image_options.max_requests must be an integer from 1 to 100")
+    if file_hash(model_config) != digest:
+        raise ValueError("Image configuration changed while loading")
+    return {"project": project, "location": location, "model": model, "max_requests": budget,
             "model_config_path": str(model_config), "model_config_sha256": digest}
 
 
+def report_directory(root, report_name):
+    if not isinstance(report_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", report_name):
+        raise ValueError("Report name must be a single ASCII folder name of at most 64 characters")
+    return root / report_name
+
+
+def _image_report_plan(validated):
+    rows, _ = report_rows(validated)
+    aggregates = [("Class overview", [row["total"] for row in rows],
+                   sum(question["marks"] for question in validated[3]))]
+    aggregates.extend((f"Question {index + 1}", [row["marks"][index] for row in rows], question["marks"])
+                      for index, question in enumerate(validated[3]))
+    return [{
+        "label": label, "filename": f"infographic-{index + 1:03d}.png",
+        "aggregate": {"students": len(rows), "mean": statistics.mean(marks), "maximum": maximum},
+        "prompt": (
+            "Create a text-free abstract educational background with navy and blue accents. "
+            "Use simple bold shapes, generous whitespace and no dense detail. "
+            "Do not draw letters, words, numbers, labels, captions, logos, charts or people. "
+            "The application adds large readable teaching diagrams locally afterwards. "
+            "Use only these aggregate reviewed assessment statistics as context; do not invent facts. "
+            f"Section: {label}. Students: {len(rows)}. Mean score: {statistics.mean(marks):.2f}. "
+            f"Maximum score: {maximum:g}. No student names, IDs, individual scores or portraits. "
+            "Leave the central area clear for the application-rendered infographic."),
+    } for index, (label, marks, maximum) in enumerate(aggregates)]
+
+
+def _load_infographic_content(root, path, plan, approval_hash):
+    from .infographic_layout import text_lines, validate_visual
+
+    path = Path(path or root / "infographic-content.yaml").expanduser().resolve()
+    if not path.is_file():
+        raise ValueError("Infographics require an approval-bound infographic-content.yaml or --infographic-content")
+    digest = file_hash(path)
+    if path.stat().st_size > 256 * 1024:
+        raise ValueError("Infographic content plan exceeds 256 KiB")
+    content = yaml.safe_load(path.read_bytes())
+    if (not isinstance(content, dict) or content.get("version") != 1
+            or content.get("analysis_approval_sha256") != approval_hash):
+        raise ValueError("Infographic content plan must bind the current analysis approval")
+    sections = content.get("sections")
+    if not isinstance(sections, list) or len(sections) != len(plan):
+        raise ValueError("Infographic content plan must cover the class and every question")
+    for item, section in zip(plan, sections):
+        if not isinstance(section, dict) or section.get("label") != item["label"]:
+            raise ValueError("Infographic content sections must match the current question order")
+        for field in ("heading", "misconception", "concept", "action"):
+            value = section.get(field)
+            if not isinstance(value, str) or not value.strip() or len(value) > 160:
+                raise ValueError(f"Infographic {field} must be a short, nonempty teaching statement")
+            text_lines(value, size=50, width=1248) if field == "heading" else text_lines(value)
+        validate_visual(section.get("visual"))
+        if section["visual"]["kind"] == "pathway":
+            text_lines(section["heading"], size=50, width=1248, max_lines=1)
+        item["diagram"] = {field: section[field].strip() for field in
+                           ("heading", "misconception", "concept", "action")}
+        item["diagram"]["visual"] = section["visual"]
+    if file_hash(path) != digest:
+        raise ValueError("Infographic content changed while loading")
+    return {"path": str(path), "sha256": digest, "review_required": True,
+            "source": "locally prepared teaching-content selection; not model output or human approval"}
+
+
+def _presentation_infographic(item, original, destination):
+    from .infographic_layout import render_teaching_infographic, validate_png
+    image = render_teaching_infographic(
+        {**item["diagram"], "section_label": item["label"]}, validate_png(original.read_bytes()))
+    with destination.open("xb") as file:
+        image.save(file, format="PNG")
+
+
+def _inspect_reusable_infographics(root, source, plan, approval_hash):
+    from .infographic_layout import validate_png
+
+    source = Path(source).expanduser().resolve()
+    if source.parent != root.resolve():
+        raise ValueError("Reusable infographics must belong to the same approved analysis run")
+    manifest_path = source / "manifest.json"
+    if manifest_path.is_symlink():
+        raise ValueError("Reusable manifest must not be a symlink")
+    snapshot = {manifest_path: file_hash(manifest_path)}
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("completed") is not True or manifest.get("analysis_approval_sha256") != approval_hash:
+        raise ValueError("Reusable image report is incomplete or belongs to a different analysis approval")
+    originals = manifest.get("images", [])
+    if len(originals) != len(plan):
+        raise ValueError("Reusable image report does not cover the current infographic plan")
+    for item, original in zip(plan, originals):
+        if original.get("path") != item["filename"] or original.get("label") != item["label"]:
+            raise ValueError("Reusable infographic labels or paths do not match the current plan")
+        path = source / item["filename"]
+        if path.is_symlink() or file_hash(path) != original.get("sha256"):
+            raise ValueError("Reusable infographic hash changed")
+        validate_png(path.read_bytes())
+        snapshot[path] = original["sha256"]
+    if any(file_hash(path) != digest for path, digest in snapshot.items()):
+        raise ValueError("Reusable image report changed while loading")
+    return source, snapshot
+
+
+def _image_source_hashes(root, validated, config_path, image_config):
+    paths = [Path(config_path).resolve(), Path(image_config)]
+    for directory in (root, validated[0]):
+        paths.extend(directory / name for name in ("review.xlsx", "manifest.json", "approval.json"))
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    paths.append(Path(manifest["model_config_path"]).resolve())
+    return {str(path): file_hash(path) for path in paths}
+
+
+def _check_image_report_sources(preview, config, config_dir, config_path, run_id):
+    for attempt in range(2):
+        for path, digest in preview["source_sha256"].items():
+            if file_hash(Path(path)) != digest:
+                raise ValueError("Approved image report inputs or configuration changed; start a new report")
+        if attempt == 0:
+            read_approved_analysis(config, config_dir, config_path, run_id=run_id)
+
+
+def inspect_image_report(config, config_dir, config_path, *, run_id=None, image_model=None,
+                         image_model_config=None, report_name="reports", infographic_content=None):
+    root, validated, _, _, _, _ = read_approved_analysis(config, config_dir, config_path, run_id=run_id)
+    report = report_directory(root, report_name)
+    if report.exists():
+        raise ValueError("Advanced reports already exist; do not overwrite")
+    settings = image_generation_settings(root, image_model, image_model_config)
+    snapshot = _image_source_hashes(root, validated, config_path, settings["model_config_path"])
+    plan = _image_report_plan(validated)
+    content = _load_infographic_content(root, infographic_content, plan, file_hash(root / "approval.json"))
+    snapshot[content["path"]] = content["sha256"]
+    if not 1 <= len(plan) <= settings["max_requests"]:
+        raise ValueError("Image report request count exceeds the private max_requests budget")
+    preview = {**settings, "request_count": len(plan), "source_sha256": snapshot,
+               "report_path": report, "infographic_content": content}
+    preview["revision_token"] = hashlib.sha256(
+        json.dumps({"preview": preview, "plan": plan}, sort_keys=True, allow_nan=False, default=str).encode()).hexdigest()
+    _check_image_report_sources(preview, config, config_dir, config_path, run_id)
+    return preview
+
+
 def create_advanced_report(config, config_dir, config_path, *, run_id=None, infographics=False,
-                           image_model=None, image_model_config=None, report_name="reports"):
+                           image_model=None, image_model_config=None, report_name="reports",
+                           image_revision=None, reuse_infographics=None, infographic_content=None):
+    if infographics and reuse_infographics is not None:
+        raise ValueError("Choose paid image generation or offline reuse, not both")
+    if not infographics and (image_model or image_model_config or image_revision):
+        raise ValueError("Image overrides require infographics")
+    if infographic_content is not None and not infographics and reuse_infographics is None:
+        raise ValueError("Infographic content requires image generation or offline image reuse")
+    preview = None
+    if infographics:
+        preview = inspect_image_report(config, config_dir, config_path, run_id=run_id,
+                                       image_model=image_model, image_model_config=image_model_config,
+                                       report_name=report_name, infographic_content=infographic_content)
+        if image_revision is not None and image_revision != preview["revision_token"]:
+            raise ValueError("Image report consent preview changed; review costs and inputs again")
     root, validated, students, questions_text, overview, approval = read_approved_analysis(
         config, config_dir, config_path, run_id=run_id
     )
     approval_hash = file_hash(root / "approval.json")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", report_name):
-        raise ValueError("Report name must be a simple directory name of at most 64 characters")
-    if not infographics and (image_model or image_model_config):
-        raise ValueError("Image overrides require infographics")
-    image_settings = image_generation_settings(root, image_model, image_model_config) if infographics else None
-    report = root / report_name
+    plan = _image_report_plan(validated) if infographics or reuse_infographics is not None else []
+    content = _load_infographic_content(root, infographic_content, plan, approval_hash) if plan else None
+    reused_source, reused_snapshot = None, {}
+    if reuse_infographics is not None:
+        reused_source, reused_snapshot = _inspect_reusable_infographics(root, reuse_infographics, plan, approval_hash)
+        reused_snapshot[Path(content["path"])] = content["sha256"]
+    report = report_directory(root, report_name)
     try:
         report.mkdir(mode=0o700)
     except FileExistsError as exc:
         raise ValueError("Advanced reports already exist; do not overwrite") from exc
+    report_manifest = {"version": 1, "completed": False, "analysis_approval_sha256": approval_hash,
+                       "infographics_count": 0, "failed_infographics": [], "images": [],
+                       "references": [], "presentation_images": []}
+    if content:
+        report_manifest["infographic_content"] = content
+        report_manifest["ai_generated_images_review_required"] = True
+    atomic_json(report / "manifest.json", report_manifest)
     rows, _ = report_rows(validated)
     questions = validated[3]
     document = Document()
@@ -481,68 +657,90 @@ def create_advanced_report(config, config_dir, config_path, *, run_id=None, info
     for row in rows:
         document.add_heading(row["id"], level=2)
         document.add_paragraph(students[row["script_index"]])
+    infographic_paths = {}
+    try:
+        if preview is not None:
+            report_manifest["image_preflight"] = {**preview, "report_path": str(report)}
+            report_manifest["image_generation"] = {
+                key: preview[key] for key in ("project", "location", "model", "model_config_path", "model_config_sha256")}
+            atomic_json(report / "manifest.json", report_manifest)
+            _check_image_report_sources(preview, config, config_dir, config_path, run_id)
+            with genai.Client(vertexai=True, project=preview["project"], location=preview["location"],
+                              http_options=types.HttpOptions(
+                                  timeout=180_000, retry_options=types.HttpRetryOptions(attempts=1))) as img_client:
+                for item in plan:
+                    _check_image_report_sources(preview, config, config_dir, config_path, run_id)
+                    path, error = _generate_infographic(
+                        img_client, preview["model"], item["prompt"], report / item["filename"], item["label"])
+                    if error:
+                        report_manifest["failed_infographics"].append({"label": item["label"], "error": error})
+                        raise ValueError(error)
+                    infographic_paths[item["label"]] = path
+                    report_manifest["images"].append({"path": path.name, "sha256": file_hash(path),
+                                                      "label": item["label"], "review_required": True})
+                    report_manifest["infographics_count"] = len(infographic_paths)
+                    atomic_json(report / "manifest.json", report_manifest)
+            _check_image_report_sources(preview, config, config_dir, config_path, run_id)
+        elif reused_source is not None:
+            report_manifest["image_reuse"] = {
+                "source_report": str(reused_source),
+                "source_sha256": {str(path): digest for path, digest in reused_snapshot.items()},
+                "new_model_requests": 0}
+            atomic_json(report / "manifest.json", report_manifest)
+            for item in plan:
+                source = reused_source / item["filename"]
+                destination = report / item["filename"]
+                with destination.open("xb") as file:
+                    file.write(source.read_bytes())
+                if file_hash(destination) != reused_snapshot[source]:
+                    raise ValueError("Reusable infographic changed during copy")
+                infographic_paths[item["label"]] = destination
+                report_manifest["images"].append({"path": destination.name, "sha256": file_hash(destination),
+                                                  "label": item["label"], "review_required": True})
+                report_manifest["infographics_count"] = len(infographic_paths)
+                atomic_json(report / "manifest.json", report_manifest)
+        presentation_images = {}
+        for item in plan:
+            original = infographic_paths[item["label"]]
+            destination = report / item["filename"].replace("infographic-", "slide-", 1)
+            _presentation_infographic(item, original, destination)
+            presentation_images[item["label"]] = destination
+            report_manifest["presentation_images"].append({
+                "path": destination.name, "sha256": file_hash(destination), "label": item["label"],
+                "original_image": original.name, "aggregate": item["aggregate"], "diagram": item["diagram"],
+                "source": "local teaching labels, icons and relationships; blurred AI-derived background",
+                "review_required": True})
+            atomic_json(report / "manifest.json", report_manifest)
+            document.add_heading(f"{item['label']} infographic", level=1)
+            document.add_paragraph("Local teaching diagram with an AI-derived background — review required. "
+                                   "Unmodified model originals are preserved separately.")
+            document.add_picture(str(destination), width=Inches(6))
+    except Exception as exc:
+        atomic_json(report / "failure.json", {"exception_type": type(exc).__name__, "message": str(exc),
+                                              "retry_or_fallback": False})
+        atomic_json(report / "manifest.json", report_manifest)
+        raise
     document.save(report / "teacher-report.docx")
 
-    infographic_paths = {}
-    failed_infographics = []
-    if infographics:
-        model_config_path = Path(image_settings["model_config_path"])
-        if file_hash(model_config_path) != image_settings["model_config_sha256"]:
-            raise ValueError("Image configuration changed before generation")
-        proj, loc, img_model = (image_settings[key] for key in ("project", "location", "model"))
-        if proj:
-            import hashlib
-            cache_key = hashlib.sha256(json.dumps(
-                {"analysis_approval": approval_hash, **image_settings}, sort_keys=True,
-            ).encode()).hexdigest()
-            info_dir = root / "infographics" / cache_key
-            print(f"Generating Gemini infographics for Class & {len(questions)} questions ({img_model}, no auto-retry)...", flush=True)
-            with genai.Client(
-                vertexai=True,
-                project=proj,
-                location=loc,
-                http_options=types.HttpOptions(
-                    timeout=180_000,
-                    retry_options=types.HttpRetryOptions(attempts=1),
-                ),
-            ) as img_client:
-                tasks = [("class", "Class Overview", overview[:900], info_dir / "class.png")]
-                for idx, q in enumerate(questions):
-                    qn = q["question_number"]
-                    q_summary = questions_text[question_key(qn)][:900]
-                    tasks.append((f"q_{idx}", f"Question {qn}", q_summary, info_dir / f"q_{idx:03d}.png"))
-
-                def _run_info(item):
-                    key, label, summary, dest = item
-                    was_cached = dest.exists()
-                    prompt = (
-                        f"Create a clean, modern, flat-design educational infographic diagram for '{label}' "
-                        f"on a crisp white background with navy blue and teal accents. "
-                        f"Visually summarize the key concepts, strengths, and common student misconceptions below "
-                        f"using clear icons, minimal readable labels, and structured visual blocks:\n{summary}"
-                    )
-                    if file_hash(model_config_path) != image_settings["model_config_sha256"]:
-                        raise ValueError("Image configuration changed during generation")
-                    res, err = _generate_infographic(img_client, img_model, prompt, dest, label=label)
-                    if res:
-                        print(f"[Infographic] Generated {label}", flush=True)
-                    if not was_cached:
-                        time.sleep(3.0)
-                    return key, label, res, err
-
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    for key, label, res, err in pool.map(_run_info, tasks):
-                        if res:
-                            infographic_paths[key] = res
-                        elif err:
-                            failed_infographics.append({"key": key, "label": label, "error": err})
-
     presentation = Presentation()
-    presentation.slide_width = Inches(13.333)
+    presentation.slide_width = Inches(40 / 3) if presentation_images else Inches(13.333)
     presentation.slide_height = Inches(7.5)
     blank_layout = presentation.slide_layouts[6]
 
     def _add_analysis_slide(title_text, md_body, info_key, score_summary):
+        if presentation_images:
+            item = next(item for item in plan if item["label"] == info_key)
+            slide = presentation.slides.add_slide(blank_layout)
+            slide.shapes.add_picture(str(presentation_images[info_key]), 0, 0, width=presentation.slide_width)
+            selected = item["diagram"]
+            slide.notes_slide.notes_text_frame.text = (
+                f"{title_text}\nLocal teaching-content draft:\n"
+                f"Possible misconception: {selected['misconception']}\n"
+                f"Correct concept: {selected['concept']}\nTeaching action: {selected['action']}\n\n"
+                f"Reviewed analysis (verify claims):\n{md_body}\n"
+                "Local teaching-content draft with an AI-derived background. Teacher review required. "
+                "Use approved-score analytics for cohort counts and distributions.")
+            return
         slide = presentation.slides.add_slide(blank_layout)
         _add_styled_header(slide, title_text)
         summary = _add_content_card(slide, Inches(0.55), Inches(1.15), Inches(12.23), Inches(0.75))
@@ -550,54 +748,29 @@ def create_advanced_report(config, config_dir, config_path, *, run_id=None, info
         tf = _add_content_card(slide, Inches(0.55), Inches(2.05), Inches(12.23), Inches(5.05))
         _add_markdown_to_frame(tf, f"**Reviewed AI analysis (verify claims)**\n{md_body}", max_chars=1800)
         slide.notes_slide.notes_text_frame.text = md_body or ""
-        img_path = infographic_paths.get(info_key)
-        if img_path and img_path.exists():
-            from PIL import Image as _PILImage
-            try:
-                with _PILImage.open(img_path) as im:
-                    aspect = im.width / im.height
-            except Exception:
-                aspect = 16.0 / 9.0
-            slide = presentation.slides.add_slide(blank_layout)
-            _add_styled_header(slide, f"{title_text} - Infographic")
-            warning = slide.shapes.add_textbox(Inches(0.6), Inches(1.05), Inches(12.1), Inches(0.5))
-            _add_markdown_to_frame(
-                warning.text_frame, "**AI-generated image:** Text and numbers may be inaccurate or "
-                "sample-based. Use the reviewed marks and editable statistics.",
-            )
-            avail_w = Inches(12.2)
-            avail_h = Inches(5.65)
-            target_w = avail_w
-            target_h = int(avail_w / aspect)
-            if target_h > avail_h:
-                target_h = avail_h
-                target_w = int(avail_h * aspect)
-            left_pos = int((presentation.slide_width - target_w) / 2)
-            top_pos = int(Inches(1.65) + (avail_h - target_h) / 2)
-            slide.shapes.add_picture(str(img_path), left_pos, top_pos, width=target_w, height=target_h)
-            slide.notes_slide.notes_text_frame.text = md_body or ""
 
     total_marks = sum(q["marks"] for q in questions)
     class_mean = statistics.mean(row["total"] for row in rows)
-    _add_analysis_slide("Class Overview", overview, "class",
+    _add_analysis_slide("Class Overview", overview, "Class overview",
                         f"Reviewed marks: {len(rows)} students; mean {class_mean:.2f} / {total_marks:g}.")
 
-    chart_slide = presentation.slides.add_slide(blank_layout)
-    _add_styled_header(chart_slide, "Mean Score by Question (%)")
-    _add_content_card(chart_slide, Inches(0.55), Inches(1.2), Inches(12.23), Inches(5.9))
-    chart = CategoryChartData()
-    chart.categories = [q["question_number"] for q in questions]
-    chart.add_series("Mean (%)", [100 * statistics.mean(row["marks"][i] for row in rows) / q["marks"]
-                                   for i, q in enumerate(questions)])
-    chart_slide.shapes.add_chart(
-        XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.75), Inches(1.35), Inches(11.83), Inches(5.6), chart
-    )
+    if not presentation_images:
+        chart_slide = presentation.slides.add_slide(blank_layout)
+        _add_styled_header(chart_slide, "Mean Score by Question (%)")
+        _add_content_card(chart_slide, Inches(0.55), Inches(1.2), Inches(12.23), Inches(5.9))
+        chart = CategoryChartData()
+        chart.categories = [q["question_number"] for q in questions]
+        chart.add_series("Mean (%)", [100 * statistics.mean(row["marks"][i] for row in rows) / q["marks"]
+                                       for i, q in enumerate(questions)])
+        chart_slide.shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(0.75), Inches(1.35), Inches(11.83), Inches(5.6), chart
+        )
 
     for idx, question in enumerate(questions):
         qn = question["question_number"]
         mean = statistics.mean(row["marks"][idx] for row in rows)
         _add_analysis_slide(
-            f"Question {qn}", questions_text[question_key(qn)], f"q_{idx}",
+            f"Question {qn}", questions_text[question_key(qn)], f"Question {idx + 1}",
             f"Reviewed marks: {len(rows)} students; mean {mean:.2f} / {question['marks']:g} "
             f"({100 * mean / question['marks']:.1f}%).",
         )
@@ -608,22 +781,15 @@ def create_advanced_report(config, config_dir, config_path, *, run_id=None, info
             or file_hash(root / "manifest.json") != approval["manifest_sha256"]
             or file_hash(root / "approval.json") != approval_hash):
         raise ValueError("AI review changed during report generation")
-    if image_settings is not None and file_hash(model_config_path) != image_settings["model_config_sha256"]:
-        raise ValueError("Image configuration changed during report generation")
-    report_manifest = {"version": 1, "completed": True,
-                                            "analysis_approval_sha256": approval_hash,
-                                            "infographics_count": len(infographic_paths),
-                                            "failed_infographics": failed_infographics}
-    if image_settings is not None:
-        report_manifest["image_generation"] = image_settings
+    if any(file_hash(path) != digest for path, digest in reused_snapshot.items()):
+        raise ValueError("Reusable image report changed before publication")
+    if content and file_hash(content["path"]) != content["sha256"]:
+        raise ValueError("Infographic content changed before publication")
+    if preview is not None:
+        _check_image_report_sources(preview, config, config_dir, config_path, run_id)
+    for item in report_manifest["images"] + report_manifest["presentation_images"]:
+        if file_hash(report / item["path"]) != item["sha256"]:
+            raise ValueError("Generated image changed before publication")
+    report_manifest["completed"] = True
     atomic_json(report / "manifest.json", report_manifest)
-    if failed_infographics:
-        labels = ", ".join(item["label"] for item in failed_infographics[:10])
-        more = f" (+{len(failed_infographics) - 10} more)" if len(failed_infographics) > 10 else ""
-        print(
-            f"Warning: {len(failed_infographics)} infographic(s) failed ({labels}{more}); "
-            f"cached images are preserved in {info_dir}. "
-            f"Ask the user whether to retry failed images or keep the text-card fallback.",
-            flush=True,
-        )
     return report

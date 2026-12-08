@@ -100,9 +100,10 @@ Add `--parent PARENT_RUN` for a child parent. Add `--rubric-proposal rubric-v2`
 or `--crop-proposal crop-v2` only if the separately approved proposal matches
 this parent and question.
 The preview displays the selected rubric, model, target, cache and upper
-bound of `2 × present students + 1` application requests, **excluding SDK retries**: answer OCR and grading for each
-student, plus whole-question moderation. Cache hits or skipped moderation may
-reduce calls; retries and in-flight requests may incur additional charges.
+bound of `present students + 1` application requests, **excluding SDK retries**:
+image-based answer grading for each student, plus whole-question moderation.
+Batch grading, cache hits or skipped moderation may reduce calls; fallback
+answer OCR, retries and in-flight requests may incur additional charges.
 After the user explicitly approves the target, data transfer and potential
 cost, repeat the same command with `--confirm-cost`.
 

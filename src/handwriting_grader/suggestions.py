@@ -177,11 +177,18 @@ def generate_suggestions(config, config_dir, config_path, model_config_path, pro
                 think_cfg = get_thinking_config(model, is_reasoning=True)
                 if think_cfg:
                     sug_config["thinking_config"] = think_cfg
-                response = client.models.generate_content(
-                    model=model,
-                    contents=[prompt_text, types.Part.from_bytes(data=img, mime_type="image/jpeg")],
-                    config=types.GenerateContentConfig(**sug_config),
-                )
+                try:
+                    response = client.models.generate_content(
+                        model=model,
+                        contents=[prompt_text, types.Part.from_bytes(data=img, mime_type="image/jpeg")],
+                        config=types.GenerateContentConfig(**sug_config),
+                    )
+                except Exception as exc:
+                    tracker = get_active_tracker()
+                    if tracker is not None:
+                        tracker.record_failed_call("suggest_regions", f"Template page {pg_idx + 1}",
+                                                   model, exc, time.monotonic() - t0)
+                    raise
                 tracker = get_active_tracker()
                 if tracker is not None:
                     tracker.record_call(

@@ -22,6 +22,22 @@ Review/grouping and report formatting are offline by default; paid stages requir
 separate data and cost consent. Gemini reads image crops directly; no heuristic
 scan-orientation check or automatic page alignment is applied.
 
+Shared workflow refinements from the Amazon Bedrock edition are available here,
+while Gemini still uses the Google GenAI SDK and Vertex project/location settings:
+`capabilities`, offline `workflow-plan`, explicit run-bound `record-choice`, managed
+`build-index`, and `prepare-infographic-content`. Choices are not approvals or
+paid consent. The skill proactively offers grouping and downstream options and
+uses the existing interactive editors rather than replacement scripts.
+
+Advanced reports support source-bound readable teaching diagrams and full-slide
+16:9 visuals. New Gemini image requests send aggregate statistics only; labels are
+rendered locally. `--reuse-infographics` rebuilds from verified same-analysis
+originals offline into a new report folder. Original/composite hashes are separate.
+Text-only reports remain the default; paid images require new preview/consent.
+See the [teacher skill](skills/handwriting-grading/SKILL.md) for content, reuse and
+opt-in execution-policy instructions. No AWS models, Strands or pricing APIs are
+introduced into the Gemini runtime.
+
 ### Technical & Architecture Documentation
 - [Design Logic, State Machine & Pipeline Flow](docs/design-logic-and-flow.md): Complete architectural philosophy, Mermaid state machine, data flow, cryptographic binding, and failure recovery logic.
 - [Cross-Platform Architecture](docs/cross-platform-architecture.md): Pure Python PDF rendering with `pypdfium2`, sub-pixel dimension parity, and universal Windows/Mac/Linux support.

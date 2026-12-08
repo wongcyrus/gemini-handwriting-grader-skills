@@ -26,7 +26,7 @@ from docx import Document
 from pptx import Presentation
 from matplotlib.axes import Axes
 
-from handwriting_grader.advanced import create_analysis
+from handwriting_grader.advanced import approve_analysis, create_analysis
 from handwriting_grader.analytics import question_boxplots, question_passing_policy
 from handwriting_grader.cli import check_exam, main
 from handwriting_grader.grade_review import approve_grading, read_approved_grading, validate_review
@@ -137,6 +137,85 @@ class GradingTests(unittest.TestCase):
     def run_grading(self, provider=FakeGrader):
         return grade_exam(self.config, self.root, self.exam, self.models, "test-project", "global",
                           self.summary, provider_factory=provider)
+
+    def test_one_pass_cache_config_reaches_cli_and_real_grading_manifest(self):
+        from test_batch_grading import FakeBatchProvider
+
+        class BatchMetadataProvider(FakeBatchProvider):
+            def ocr_metadata_batch(self, items, fields, roster_list=None):
+                return {"students": [{"script_index": item["script_index"],
+                                      "id_ocr": f"{item['script_index'] + 1:03d}",
+                                      "class_ocr": "A", "name_ocr": "Synthetic"}
+                                     for item in items]}
+
+        settings = yaml.safe_load(self.models.read_text())
+        settings["caching"] = {"enabled": True, "agents": {
+            "one_pass_grading": True, "one_pass_metadata_ocr": True}}
+        self.models.write_text(yaml.safe_dump(settings))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(["grade", "--exam", str(self.exam), "--model-config", str(self.models),
+                                   "--project", "test-project", "--location", "global"]), 1)
+        self.assertIn("batch_grading", output.getvalue())
+        self.assertIn("batch_metadata_ocr", output.getvalue())
+        grading = self.run_grading(provider=BatchMetadataProvider)
+        manifest = json.loads((grading / "manifest.json").read_text())
+        self.assertEqual(manifest["cache_agents"], ["batch_grading", "batch_metadata_ocr"])
+        entries = [json.loads(path.read_text()) for path in (grading / "cache").glob("*.json")]
+        self.assertEqual({entry["key"]["kind"] for entry in entries}, {"batch_grading", "batch_metadata_ocr"})
+
+    def prepare_image_analysis(self):
+        grading = self.run_grading()
+        self.fill_review(grading / "review.xlsx")
+        approve_grading(self.config, self.root, self.exam)
+        settings = yaml.safe_load(self.models.read_text())
+        settings["models"].update({"analytics": "gemini-4-argon",
+                                   "analytics_image": "gemini-3.1-flash-image"})
+        settings["vertex_ai"].update({"project_id": "test-project", "location": "global"})
+        analytics_models = self.root / "analytics-models.yaml"
+        analytics_models.write_text(yaml.safe_dump(settings))
+
+        class FakeAnalyst:
+            def __init__(self, *args):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def analyze(self, task, data):
+                return "Reviewed freeform analysis."
+
+        output = create_analysis(self.config, self.root, self.exam, analytics_models,
+                                 "test-project", "global", provider_factory=FakeAnalyst)
+        book = load_workbook(output / "review.xlsx")
+        for sheet in ("Students", "Questions", "Class"):
+            for row in book[sheet].iter_rows(min_row=2):
+                row[-1].value = "yes"
+        book.save(output / "review.xlsx")
+        book.close()
+        approve_analysis(self.config, self.root, self.exam)
+        (output / "infographic-content.yaml").write_text(yaml.safe_dump({
+            "version": 1, "analysis_approval_sha256": file_hash(output / "approval.json"),
+            "sections": [
+                {"label": label, "heading": "Explain the connection",
+                 "misconception": "Naming a concept without explaining it.",
+                 "concept": "Connect the concept to the required outcome.",
+                 "action": "Practise a complete answer using because.",
+                 "visual": {"kind": "process", "tip": "Explain the connection.",
+                            "nodes": [{"icon": "search", "label": "Read"},
+                                      {"icon": "book", "label": "Explain"},
+                                      {"icon": "checklist", "label": "Check"}]}}
+                for label in ("Class overview", "Question 1")],
+        }))
+        images = self.root / "private-image-models.yaml"
+        images.write_text(yaml.safe_dump({
+            "vertex_ai": settings["vertex_ai"],
+            "models": {"analytics_image": "gemini-3.1-flash-image"},
+            "image_options": {"max_requests": 2},
+        }))
+        return grading, output, images
 
     def test_grading_preserves_rendered_pages_without_scan_heuristics(self):
         rendered = {}

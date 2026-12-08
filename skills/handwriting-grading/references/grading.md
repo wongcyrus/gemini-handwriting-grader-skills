@@ -134,8 +134,10 @@
     Unknown embedding usage remains `cost_usd: null`, with **UNPRICED** audit
     rows/subtotals; missing usage is not evidence of free inference.
     Grouping does not review, score or approve answers.
-4. Ask the teacher to run `review-grading --exam /path/to/exam.yaml` and open
-   the full printed local URL. This is offline by default; optional
+4. The assistant must launch `review-grading --exam /path/to/exam.yaml`,
+   verify that its localhost server is responsive, and give the teacher the
+   full printed private token URL. Keep that exact server running during review;
+   stop its exact process after review is finished. This is offline by default; optional
    `--model-config` and `--confirm-cost` are only for a separately requested,
    previewed and consented embedding stage. Review must not automatically send
    answers to a model or require a complete model profile. The score editor presents a one-page blind
@@ -229,11 +231,13 @@
    this report instead of asking again or silently choosing a different mode.
    `advanced-report --exam /path/to/exam.yaml` generates a teacher executive DOCX
    and 16:9 PPTX **offline by default**. Existing `--no-infographics` remains
-   compatible. The teacher DOCX remains text-only.
+   compatible. Text-only reports keep editable slides; illustrated reports also
+   include the local teaching visuals in DOCX.
 
    Paid images require previewing `advanced-report --exam /path/to/exam.yaml
    --infographics [--image-model MODEL] [--image-model-config /private/image.yaml]
-   [--report-name reports-infographics]`, then new explicit consent before adding
+   [--report-name reports-infographics] [--infographic-content /private/content.yaml]`,
+   then new explicit consent before adding
    `--confirm-cost`. Inspect the Google image configuration recorded with the
    approved analysis; do not auto-discover unrelated adjacent image files.
    Reuse a verified compatible image model or request only unresolved choices.
@@ -243,14 +247,28 @@
    skill; never substitute another provider/skill behind this consent.
 
    Preserve an existing report using a **fresh `--report-name` folder**.
-   Keep full speaker notes, editable analysis and reviewed-score summaries.
-   Each available infographic goes on its own slide after its editable content,
-   with a visible warning that image text/numbers can be inaccurate or sample-based.
-   Keep editable fallback slides for failed images. Image generation is
-   single-attempt; reuse compatible cached PNGs without promising free cache misses.
+   First use `prepare-infographic-content` to create an incomplete, approval-bound
+   YAML scaffold, then fill source-supported teaching statements and relationships.
+   Missing, stale or placeholder content is rejected before any image request.
+   The Gemini prompts contain aggregate marks only, not identities, raw answers
+   or freeform feedback. Local code renders short readable labels and illustrative
+   icons over a decorative model background. The source YAML remains editable;
+   illustrated slides are full-bleed 16:9 images rather than editable text boxes.
+   Full speaker notes retain the reviewed analysis and local-content provenance.
+   No duplicate text/image slide or automatic fallback is added.
+
+   Image generation is single-attempt and bounded by `image_options.max_requests`.
+   Failures retain an incomplete manifest, validated originals and private failure
+   telemetry; no failed report becomes a completed reusable source.
+   For offline reconstruction, choose a new folder with `--reuse-infographics
+   /private/output/ai-analysis/source-report --report-name new-report`.
+   Only completed same-analysis reports with matching original-image hashes can
+   be reused. No image settings or cost consent may accompany reuse.
+   New local content may be selected while preserving the original report.
    Inspect the selected report folder's `manifest.json` for `failed_infographics`;
    report failed count/slides/error classes, refresh the private index and ask
-   whether to retain fallback, wait, or separately consent to supported recovery.
+   whether to prepare a new offline text-only report, wait, or separately consent
+   to a new bounded attempt.
    Never overwrite a report or auto-retry failures. Review both documents,
    speaker notes and images before sharing.
 

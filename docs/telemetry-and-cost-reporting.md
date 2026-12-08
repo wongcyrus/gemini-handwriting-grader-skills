@@ -13,6 +13,16 @@ messages retain an ADK-style prefix for compatibility, not as evidence of ADK ex
 4. **Resilience**: Append-only JSONL retains recorded usage after interruption.
    Unlogged failures and SDK retries may still be billed; this is not an invoice.
 
+Layout and infographic failures now append private `gemini_failures.jsonl`
+diagnostics plus an unpriced usage trace. Sending and billing remain unconfirmed;
+missing response usage is `cost_usd: null`, never a free attempt. This does not
+count every internal SDK retry.
+
+Each new illustrated report keeps its own `telemetry/` and cost summary under
+`ai-analysis/REPORT_NAME/`, preserving earlier analysis/report accounting.
+Offline `cost-report` includes those nested logs. Verified-image reuse creates
+no new inference telemetry and records `new_model_requests: 0` in its manifest.
+
 ---
 
 ## 2. Telemetry Architecture
@@ -74,7 +84,13 @@ rates; the table below is not a current pricing attestation:
 | `gemini-4-argon` | $1.250 | $5.000 | $0.31250 | Frontier Reasoning (Moderation, Misconception Analytics) |
 
 Calculation Formula:
-$$\text{Cost} = \left(\frac{\text{Prompt} - \text{Cached}}{10^6} \times \text{Rate}_{\text{in}}\right) + \left(\frac{\text{Cached}}{10^6} \times \text{Rate}_{\text{cached}}\right) + \left(\frac{\text{Candidates}}{10^6} \times \text{Rate}_{\text{out}}\right) + (\text{Images} \times \text{Rate}_{\text{img}})$$
+$$\text{Cost} = \left(\frac{\max(0,\text{Prompt} - \text{Cached})}{10^6} \times \text{Rate}_{\text{in}}\right) + \left(\frac{\text{Cached}}{10^6} \times \text{Rate}_{\text{cached}}\right) + \left(\frac{\text{Candidates} + \text{Thoughts}}{10^6} \times \text{Rate}_{\text{out}}\right) + (\text{Images} \times \text{Rate}_{\text{img}})$$
+
+Gemini output pricing includes reasoning tokens. Raw candidate and thought counts
+remain separate; `total_output_tokens` retains its candidate-only meaning.
+JSON summaries also expose `total_thoughts_tokens` and
+`total_billable_output_tokens` (candidates plus thoughts). A missing provider total
+falls back to prompt plus candidates plus thoughts; an explicit total is preserved.
 
 ---
 

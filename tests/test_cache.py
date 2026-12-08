@@ -29,6 +29,44 @@ class Provider:
 
 
 class CacheTests(unittest.TestCase):
+    def test_one_pass_aliases_cache_batch_calls_and_legacy_manifest_agents(self):
+        class BatchProvider:
+            def __init__(self):
+                self.calls = []
+
+            def ocr_metadata_batch(self, items, fields, roster_list=None):
+                self.calls.append("metadata")
+                return {"students": [{"script_index": item["script_index"], "id_ocr": "001"} for item in items]}
+
+            def grade_question_batch(self, question, items):
+                self.calls.append("grading")
+                return {"grades": [{"script_index": item["script_index"], "answer": "Synthetic",
+                                    "mark": 1, "similarity_score": 0.8, "reasoning": "Synthetic"}
+                                   for item in items]}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "models.yaml"
+            aliases = ["one_pass_grading", "one_pass_metadata_ocr"]
+            path.write_text(yaml.safe_dump({"caching": {"enabled": True,
+                                                       "agents": dict.fromkeys(aliases, True)}}))
+            models = {"batch_grading": "g", "batch_metadata_ocr": "o"}
+            self.assertEqual(enabled_agents(path), list(models))
+            question = {"question_number": "1", "marks": 2}
+            images = [{"script_index": 0, "image": b"synthetic"}]
+            metadata = [{"script_index": 0, "crops": {"ID": b"synthetic"}}]
+            first = BatchProvider()
+            cached = CachedGrader(first, root / "cache", enabled_agents(path), models, "p", "l")
+            cached.grade_question_batch(question, images)
+            cached.ocr_metadata_batch(metadata, fields=["ID"])
+            second = BatchProvider()
+            resumed = CachedGrader(second, root / "cache", aliases, models, "p", "l")
+            self.assertEqual(resumed.grade_question_batch(question, images).grades[0].mark, 1)
+            self.assertEqual(resumed.ocr_metadata_batch(metadata, fields=["ID"]).students[0].id_ocr, "001")
+            self.assertEqual(first.calls, ["grading", "metadata"])
+            self.assertEqual(second.calls, [])
+            self.assertEqual(len(list((root / "cache").glob("*.json"))), 2)
+
     def test_provider_errors_do_not_trigger_duplicate_requests(self):
         class FailingProvider:
             def __init__(self):

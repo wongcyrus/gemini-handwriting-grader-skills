@@ -59,6 +59,31 @@ class TestTelemetryTracker(unittest.TestCase):
         restored.load_existing_log(self.log_dir / "gemini_usage.jsonl")
         self.assertEqual(restored.get_summary()["unpriced_calls"], 2)
 
+    def test_reasoning_is_charged_as_output_without_changing_raw_candidate_usage(self):
+        self.tracker.rates_table["synthetic"] = {"input": 1, "output": 10}
+        trace = self.tracker.record_call(
+            "moderation", "Q1", "synthetic",
+            SimpleNamespace(prompt_token_count=1_000_000, candidates_token_count=100_000,
+                            thoughts_token_count=900_000), 1)
+        self.assertEqual(trace.cost_usd, 11)
+        self.assertEqual(trace.candidate_tokens, 100_000)
+        self.assertEqual(trace.thoughts_tokens, 900_000)
+        self.assertEqual(trace.total_tokens, 2_000_000)
+        summary = self.tracker.get_summary()
+        self.assertEqual(summary["total_output_tokens"], 100_000)
+        self.assertEqual(summary["total_billable_output_tokens"], 1_000_000)
+        restored = TelemetryTracker()
+        restored.load_existing_log(self.log_dir / "gemini_usage.jsonl")
+        self.assertEqual(restored.get_summary(), summary)
+        self.tracker.write_cost_report(self.log_dir)
+        report = json.loads((self.log_dir / "cost_summary.json").read_text())
+        self.assertEqual(report["total_billable_output_tokens"], 1_000_000)
+        self.assertEqual(report["total_cost_usd"], 11)
+        failed = self.tracker.record_failed_call(
+            "moderation", "Q2", "synthetic", RuntimeError("offline failure"), 1,
+            usage_metadata=SimpleNamespace(thoughts_token_count=500))
+        self.assertIsNone(failed.cost_usd)
+
     def test_infographic_response_without_image_still_records_usage(self):
         from handwriting_grader.advanced import _generate_infographic
 
@@ -73,6 +98,7 @@ class TestTelemetryTracker(unittest.TestCase):
         self.assertEqual(error, "No image data returned")
         self.assertEqual(self.tracker.traces[0].prompt_tokens, 100)
         self.assertEqual(self.tracker.traces[0].images_count, 0)
+        self.assertIsNone(self.tracker.traces[0].cost_usd)
         client.models.generate_content.assert_called_once()
     def test_retry_cli_uses_manifest_pricing_and_selected_child_telemetry(self):
         model_config = self.log_dir / "models.yaml"
@@ -105,6 +131,7 @@ class TestTelemetryTracker(unittest.TestCase):
         self.assertFalse((self.log_dir / "output" / "grading" / "telemetry").exists())
 
     def test_infographic_cli_uses_pricing_from_analysis_manifest(self):
+        from handwriting_grader.advanced import image_generation_settings
         model_config = self.log_dir / "models.yaml"
         model_config.write_text(
             "vertex_ai:\n  use_vertexai: true\n  project_id: test-project\n  location: global\n"
@@ -129,12 +156,14 @@ class TestTelemetryTracker(unittest.TestCase):
                 patch("handwriting_grader.run_context.run_directory", return_value=self.log_dir), \
                 patch("handwriting_grader.advanced.read_approved_analysis",
                       return_value=(analysis, (None, None, None, []), None, [], None, None)), \
+                patch("handwriting_grader.advanced.inspect_image_report", return_value={
+                    **image_generation_settings(analysis), "request_count": 1, "revision_token": "reviewed-preview"}), \
                 patch("handwriting_grader.advanced.create_advanced_report", side_effect=report):
             self.assertEqual(main(["advanced-report", "--exam", str(self.log_dir / "exam.yaml"),
                                    "--infographics", "--confirm-cost"]), 0)
-        trace = json.loads((analysis / "telemetry" / "gemini_usage.jsonl").read_text())
+        trace = json.loads((analysis / "reports" / "telemetry" / "gemini_usage.jsonl").read_text())
         self.assertEqual(trace["cost_usd"], 0.01)
-        self.assertEqual(json.loads((analysis / "cost_summary.json").read_text())["total_cost_usd"], 0.01)
+        self.assertEqual(json.loads((analysis / "reports" / "cost_summary.json").read_text())["total_cost_usd"], 0.01)
 
     def test_calculate_cost_cached_tokens(self):
         # 500,000 cached, 500,000 regular input

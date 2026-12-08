@@ -242,11 +242,11 @@ class ReviewBackportTests(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_infographic_cache_is_bound_to_the_image_configuration(self):
+    def test_infographic_reuse_is_explicit_and_new_configuration_sends_new_requests(self):
         from PIL import Image
         from unittest.mock import MagicMock
 
-        self.prepare_analysis()
+        self.prepare_image_analysis()
         image = io.BytesIO()
         Image.new("RGB", (160, 90), "white").save(image, format="PNG")
         client = MagicMock()
@@ -261,12 +261,11 @@ class ReviewBackportTests(unittest.TestCase):
             "vertex_ai": {"use_vertexai": True, "project_id": "image-project", "location": "global"},
             "models": {"analytics_image": "gemini-3.1-flash-image"},
         }))
-        with patch("handwriting_grader.advanced.genai.Client", return_value=client) as create, \
-                patch("handwriting_grader.advanced.time.sleep"):
-            create_advanced_report(self.config, self.root, self.exam, infographics=True,
-                                   report_name="reports-images")
+        with patch("handwriting_grader.advanced.genai.Client", return_value=client) as create:
+            original = create_advanced_report(self.config, self.root, self.exam, infographics=True,
+                                              report_name="reports-images")
             self.assertEqual(client.models.generate_content.call_count, 2)
-            create_advanced_report(self.config, self.root, self.exam, infographics=True,
+            create_advanced_report(self.config, self.root, self.exam, reuse_infographics=original,
                                    report_name="reports-images-copy")
             self.assertEqual(client.models.generate_content.call_count, 2)
             output = create_advanced_report(self.config, self.root, self.exam, infographics=True,
@@ -275,8 +274,9 @@ class ReviewBackportTests(unittest.TestCase):
         self.assertEqual(create.call_args.kwargs["project"], "image-project")
         self.assertEqual(create.call_args.kwargs["http_options"].retry_options.attempts, 1)
         deck = Presentation(output / "class-presentation.pptx")
-        text = "\n".join(shape.text for slide in deck.slides for shape in slide.shapes if shape.has_text_frame)
-        self.assertIn("Text and numbers may be inaccurate", text)
+        self.assertEqual(len(deck.slides), 2)
+        self.assertTrue(all("Teacher review required" in slide.notes_slide.notes_text_frame.text
+                            for slide in deck.slides))
 
 
     def test_score_editor_reset_does_not_overwrite_concurrent_review(self):

@@ -79,6 +79,7 @@ class TelemetryTracker:
         candidate_tokens: int,
         cached_tokens: int,
         images_count: int = 0,
+        thoughts_tokens: int = 0,
     ) -> float:
         # Match model family prefixes against live/cached/configured rates
         rates = self.rates_table.get(model)
@@ -98,7 +99,7 @@ class TelemetryTracker:
         non_cached_prompt = max(0, prompt_tokens - cached_tokens)
         prompt_cost = (non_cached_prompt / 1_000_000.0) * rates.get("input", 0.0)
         cached_cost = (cached_tokens / 1_000_000.0) * rates.get("cached", 0.0)
-        candidate_cost = (candidate_tokens / 1_000_000.0) * rates.get("output", 0.0)
+        candidate_cost = ((candidate_tokens + thoughts_tokens) / 1_000_000.0) * rates.get("output", 0.0)
         image_cost = images_count * rates.get("image", 0.0)
         return round(prompt_cost + cached_cost + candidate_cost + image_cost, 6)
 
@@ -111,17 +112,21 @@ class TelemetryTracker:
         duration_sec: float,
         cached_call: bool = False,
         images_count: int = 0,
+        failed_call: bool = False,
     ) -> CallTrace:
         prompt_tokens = getattr(usage_metadata, "prompt_token_count", 0) or 0
         candidate_tokens = getattr(usage_metadata, "candidates_token_count", 0) or 0
-        total_tokens = getattr(usage_metadata, "total_token_count", 0) or (prompt_tokens + candidate_tokens)
         cached_tokens = getattr(usage_metadata, "cached_content_token_count", 0) or 0
         thoughts_tokens = getattr(usage_metadata, "thoughts_token_count", 0) or 0
+        total_tokens = getattr(usage_metadata, "total_token_count", 0) or (
+            prompt_tokens + candidate_tokens + thoughts_tokens)
 
         usage_known = any(getattr(usage_metadata, key, None) is not None for key in
-                          ("prompt_token_count", "candidates_token_count", "total_token_count"))
-        cost = (self.calculate_cost(model, prompt_tokens, candidate_tokens, cached_tokens, images_count)
+                          ("prompt_token_count", "candidates_token_count", "total_token_count", "thoughts_token_count"))
+        cost = (self.calculate_cost(model, prompt_tokens, candidate_tokens, cached_tokens, images_count, thoughts_tokens)
                 if usage_known else (0.0 if cached_call else None))
+        if failed_call:
+            cost = None
         trace = CallTrace(
             timestamp=datetime.now(timezone.utc).isoformat(),
             phase=phase,
@@ -148,6 +153,26 @@ class TelemetryTracker:
                 except OSError:
                     pass
 
+        return trace
+
+    def record_failed_call(self, phase, step_label, model, error, duration_sec, *, usage_metadata=None):
+        trace = self.record_call(phase, step_label + " (failed attempt)", model,
+                                 usage_metadata, duration_sec, failed_call=True)
+        if self.log_dir is not None:
+            code = getattr(error, "code", None)
+            record = {
+                "timestamp": trace.timestamp, "phase": phase, "step_label": step_label, "model": model,
+                "error_type": type(error).__name__,
+                "error_code": code if isinstance(code, (str, int)) else None,
+                "message": str(error), "usage": None, "cost_usd": None,
+                "sending_and_billing_unconfirmed": True,
+            }
+            with self._lock:
+                self.log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+                descriptor = os.open(self.log_dir / "gemini_failures.jsonl",
+                                     os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+                with os.fdopen(descriptor, "a", encoding="utf-8") as file:
+                    file.write(json.dumps(record, ensure_ascii=False) + "\n")
         return trace
 
     def load_existing_log(self, log_path: Path):
@@ -195,6 +220,8 @@ class TelemetryTracker:
             "total_calls": len(self.traces),
             "total_input_tokens": total_p,
             "total_output_tokens": total_c,
+            "total_thoughts_tokens": sum(t.thoughts_tokens for t in self.traces),
+            "total_billable_output_tokens": total_c + sum(t.thoughts_tokens for t in self.traces),
             "total_cached_tokens": total_cached,
             "total_images": total_imgs,
             "total_cost_usd": round(total_cost, 5),
@@ -337,6 +364,8 @@ class TelemetryTracker:
             "total_calls": len(self.traces),
             "total_prompt_tokens": total_p,
             "total_candidate_tokens": total_c,
+            "total_thoughts_tokens": sum(t.thoughts_tokens for t in self.traces),
+            "total_billable_output_tokens": total_c + sum(t.thoughts_tokens for t in self.traces),
             "total_cached_tokens": total_cached,
             "total_images": total_imgs,
             "total_cost_usd": round(total_cost, 5),

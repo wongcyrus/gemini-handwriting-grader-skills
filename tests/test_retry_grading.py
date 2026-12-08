@@ -84,9 +84,9 @@ class TestRetryGrading(unittest.TestCase):
                     for si, student_id in enumerate(("001", "002"))
                 ],
                 "marks": [{
-                    "script_index": 0, "question": "1", "page_image": "images/0.jpg",
+                    "script_index": si, "question": "1", "page_image": f"images/{si}.jpg",
                     "grading_failed": True, "raw_mark": None,
-                }],
+                } for si in range(2)],
                 "moderated_questions": [],
             }
             atomic_json(target / "manifest.json", manifest)
@@ -166,7 +166,7 @@ class TestRetryGrading(unittest.TestCase):
             corrected, run = retry(["001", "002"])
             run()
             self.assertEqual(corrected.metadata_call.call_count, (1 if batch else 2) if rejected else 0)
-            self.assertEqual(corrected.grade_calls, ["1"] if rejected else [])
+            self.assertEqual(corrected.grade_calls, ["1", "1"] if rejected else [])
             current = json.loads((target / "results.json").read_text())
             self.assertEqual([s["id_ocr"] for s in current["scripts"]], ["001", "002"])
             self.assertTrue(json.loads((target / "id-check.json").read_text())["passed"])

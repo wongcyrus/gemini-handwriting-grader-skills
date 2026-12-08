@@ -96,6 +96,30 @@ class RegionWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"):
             prepare_regions(self.config, self.root, 2)
 
+    def test_failed_vertex_layout_call_is_recorded_as_unpriced_without_suggestions(self):
+        from handwriting_grader.telemetry import TelemetryTracker, set_active_tracker
+
+        exam = self.root / "exam.yaml"
+        exam.write_text(yaml.safe_dump(self.config))
+        models = self.root / "models.yaml"
+        models.write_text(yaml.safe_dump({
+            "vertex_ai": {"use_vertexai": True}, "models": {"annotation": "gemini-4-argon"}}))
+        tracker = TelemetryTracker(log_dir=self.regions / "telemetry")
+        set_active_tracker(tracker)
+        self.addCleanup(set_active_tracker, None)
+        with patch("google.genai.Client") as factory:
+            client = factory.return_value.__enter__.return_value
+            client.models.generate_content.side_effect = RuntimeError("Synthetic provider failure")
+            with self.assertRaisesRegex(RuntimeError, "Synthetic provider failure"):
+                generate_suggestions(self.config, self.root, exam, models, "test-project", "global")
+        self.assertEqual(client.models.generate_content.call_count, 1)
+        self.assertFalse((self.regions / "ai_suggestions.json").exists())
+        self.assertEqual(tracker.get_summary()["unpriced_calls"], 1)
+        failed = json.loads((self.regions / "telemetry/gemini_failures.jsonl").read_text())
+        self.assertIsNone(failed["usage"])
+        self.assertIsNone(failed["cost_usd"])
+        self.assertTrue(failed["sending_and_billing_unconfirmed"])
+
     def test_cli_prepares_and_serves_a_real_run(self):
         self.config["exam"]["output_dir"] = "another-run"
         config_path = self.root / "exam.yaml"

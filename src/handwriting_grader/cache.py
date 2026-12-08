@@ -11,6 +11,11 @@ import yaml
 from .regions import atomic_json, file_hash
 
 
+def canonical_agents(agents):
+    aliases = {"one_pass_grading": "batch_grading", "one_pass_metadata_ocr": "batch_metadata_ocr"}
+    return list(dict.fromkeys(aliases.get(name, name) for name in agents))
+
+
 def invoke_ocr(provider, image, field, candidates=None):
     try:
         inspect.signature(provider.ocr).bind(image, field, candidates=candidates)
@@ -43,7 +48,7 @@ def enabled_agents(model_config_path):
     )
     if any(key in agents and type(agents[key]) is not bool for key in names):
         raise ValueError("Per-agent cache settings must be booleans")
-    return [key for key in names if enabled and agents.get(key, False)]
+    return canonical_agents(key for key in names if enabled and agents.get(key, False))
 
 
 def cache_directory(model_config_path, run_root):
@@ -99,7 +104,7 @@ class CachedGrader:
     def __init__(self, provider, root, agents, models, project, location, *, source_files=None):
         self.provider = provider
         self.root = root
-        self.agents = set(agents)
+        self.agents = set(canonical_agents(agents))
         self.models = models
         self.project = project
         self.location = location

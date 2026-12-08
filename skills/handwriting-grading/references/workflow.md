@@ -4,13 +4,23 @@ Inspect existing state first. Reuse VERIFIED settings and clear stage choices;
 ask only unresolved questions needed now. Configuration reuse is not paid consent.
 The engine uses `google-genai`; Google ADK is optional external integration only.
 
+Start with `workflow-plan --exam EXAM --json`, `capabilities --json` and the existing
+handler/help. Record explicit choices with `record-choice --confirm-choice`;
+reuse that run-bound history. Do not create replacement scripts, unsupported OCR
+stages or new frameworks during a skill test. Guidance fixes, bounded source
+development, paid execution and human approval require separate authorization.
+
 1. **Answer sheets:** optional offline generation before scans. Confirm identities
    and pagination before printing; reuse the chosen roster/template/output.
+   An explicit selection uses roster/template validation, not full scan preflight.
+   Preserve partial or stale answer-sheet folders instead of overwriting them.
 2. **Preflight/attendance:** offline input validation before regions, without a
    heuristic orientation/sequence check or automatic image alignment. Review all
    extracted identities against the roster and crops during score review; never
    silently reorder or rotate scans. No mandatory paid scan-marker stage. Review and
    approve attendance's current version separately; see [attendance](attendance.md).
+   Use `prepare-attendance` for a new/current-source review, inspect the workbook,
+   then `approve-attendance --confirm-reviewed` only after explicit human review.
 3. **Rubric:** import offline or preview/consent to extraction. Teacher approval
    of every question, marking criterion and maximum is separate from generation.
 4. **Regions:** recommend Gemini proposals after explicit cost consent, with an
@@ -28,7 +38,12 @@ The engine uses `google-genai`; Google ADK is optional external integration only
    and offer manual review, quota investigation or separately consented recovery.
    Incomplete checkpoints and completed failed runs use different branches;
    see [grading recovery](grading.md#failure-recovery).
-6. **Optional grouping:** `cluster-answers` defaults offline/cached/local lexical.
+   Resume supported incomplete children with `resume-grading --run RUN`;
+   `retry-grading` does not fill missing student/question pairs.
+6. **Optional grouping:** proactively ask no grouping, free lexical grouping or
+   paid semantic embeddings before score review. Record the actual decision;
+   the offline default is not a declined embedding choice.
+   `cluster-answers` defaults offline/cached/local lexical.
    Paid embeddings: `--preview-embedding [--model-config PATH]`, then consented
    `--confirm-cost --revision REVISION`. The printed review/configuration revision
    binds review/grading state and selected model-config SHA-256; changes require
@@ -43,12 +58,15 @@ The engine uses `google-genai`; Google ADK is optional external integration only
    optional paid `ai-analysis` followed by separate review/`approve-analysis`,
    advanced reports, Moodle/LMS export, and email. Advanced DOCX/PPTX default
    offline; ask about images if unclear, honor an existing clear choice.
-   Infographics need `--infographics --confirm-cost`, optional separate image
-   configuration and a fresh report folder without modifying approved analysis.
-   Preserve editable slides and full speaker notes; see [grading](grading.md).
+   Offer text-only reports, new paid backgrounds or offline verified-image reuse.
+   New infographics need `--infographics --confirm-cost`, current image settings,
+   source-bound teaching-content YAML and a fresh report folder. Offline
+   `--reuse-infographics` verifies same-analysis originals and makes no model calls.
+   Local readable diagrams and full speaker notes preserve the approved analysis;
+   original and composite provenance remain distinct.
 9. **Distribution:** exact preview -> separate `approve-email` -> immediately
    authorized `send-email`. SMTP acceptance is not delivery.
-10. **Navigation/cleanup:** refresh the assistant-maintained private offline
+10. **Navigation/cleanup:** use `build-index` to refresh the managed private offline
     [HTML index](output-index.md) on resume and after every output change/failure,
     archive or cleanup. Separately confirm cleanup and verify backups; preserve
     sources, approval-bound region/grading images, reviews/history and outputs.
@@ -59,3 +77,8 @@ Recorded usage and priced estimates are not invoices, and request bounds do not
 include SDK retries. Unknown embedding usage is `cost_usd: null` with **UNPRICED**
 audit rows/subtotals, not zero cost. Skill instructions are not an executable
 security boundary.
+
+The assistant must launch the existing interactive region/score editor, verify
+that it is responsive and provide its actual private link. Static previews and
+asking the teacher to launch it are not substitutes. Editor launch and saved
+changes do not grant approval or paid-embedding consent.

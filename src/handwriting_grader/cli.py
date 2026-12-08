@@ -161,11 +161,33 @@ def check_rubric_inputs(config, config_dir):
     return errors, paths
 
 
-def main(argv=None):
+def build_parser():
     parser = argparse.ArgumentParser(description="Prepare a handwriting grading run.")
     commands = parser.add_subparsers(dest="command", required=True)
     preflight = commands.add_parser("preflight", help="Check exam inputs without making changes")
     preflight.add_argument("--exam", required=True, type=Path, help="Path to exam YAML")
+    capabilities = commands.add_parser("capabilities", help="Describe actual CLI commands and flags without executing them")
+    capabilities.add_argument("--json", action="store_true")
+    guard = commands.add_parser("guard-tool", help="Read an opt-in skill-execution hook event on stdin")
+    guard.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
+    plan = commands.add_parser("workflow-plan", help="Inspect current gates, explicit choices and supported next steps offline")
+    plan.add_argument("--exam", type=Path, required=True)
+    plan.add_argument("--run")
+    plan.add_argument("--json", action="store_true")
+    choice = commands.add_parser("record-choice", help="Record an explicit option decision, not approval or paid consent")
+    choice.add_argument("--exam", type=Path, required=True)
+    choice.add_argument("--run")
+    choice.add_argument("--option", required=True)
+    choice.add_argument("--selection", required=True)
+    choice.add_argument("--reason", required=True)
+    choice.add_argument("--confirm-choice", action="store_true")
+    index = commands.add_parser("build-index", help="Refresh the private managed index from current evidence and choices")
+    index.add_argument("--exam", type=Path, required=True)
+    index.add_argument("--run")
+    content = commands.add_parser("prepare-infographic-content", help="Create an incomplete, approval-bound teaching-content scaffold offline")
+    content.add_argument("--exam", type=Path, required=True)
+    content.add_argument("--run")
+    content.add_argument("--output", type=Path, required=True)
     attendance_prepare = commands.add_parser("prepare-attendance", help="Prepare a private attendance review")
     attendance_prepare.add_argument("--exam", required=True, type=Path, help="Path to exam YAML")
     attendance_approve = commands.add_parser("approve-attendance", help="Approve the reviewed attendance list")
@@ -298,7 +320,10 @@ def main(argv=None):
     advanced_report.add_argument("--exam", required=True, type=Path, help="Path to exam YAML")
     advanced_report.add_argument("--no-infographics", action="store_true",
                                  help="Keep reports offline (default); incompatible with --infographics")
-    advanced_report.add_argument("--infographics", action="store_true", help="Preview optional paid Gemini infographics")
+    image_mode = advanced_report.add_mutually_exclusive_group()
+    image_mode.add_argument("--infographics", action="store_true", help="Preview optional paid Gemini backgrounds with local teaching diagrams")
+    image_mode.add_argument("--reuse-infographics", type=Path, help="Offline rebuild using verified originals from this approved analysis run")
+    advanced_report.add_argument("--infographic-content", type=Path, help="Approval-bound teaching-diagram YAML")
     advanced_report.add_argument("--confirm-cost", action="store_true", help="Authorize paid infographic generation")
     advanced_report.add_argument("--image-model-config", type=Path, help="Separate image model configuration")
     advanced_report.add_argument("--report-name", default="reports", help="New report directory; refuses overwrite")
@@ -353,7 +378,43 @@ def main(argv=None):
     for selected in (resume, grade_review, grade_check, grade_approve, report, analytics, ai_analysis, analysis_approve,
                      advanced_report, cost_report, clean, email_preview, email_approve, email_send, moodle_exp):
         selected.add_argument("--run", help="Child run ID (default: original run)")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "capabilities":
+        from .skill_guard import capabilities
+        print(json.dumps(capabilities(parser), indent=2))
+        return 0
+    if args.command == "guard-tool":
+        from .skill_guard import hook_response
+        try:
+            print(json.dumps(hook_response(json.load(sys.stdin), parser, args.repo)))
+        except (ValueError, TypeError, KeyError) as exc:
+            print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": str(exc)}))
+        return 0
+    if args.command in ("workflow-plan", "record-choice", "build-index", "prepare-infographic-content"):
+        from .guidance import build_index, prepare_infographic_content, record_choice, workflow_plan
+        try:
+            path = args.exam.expanduser().resolve()
+            config = load_config(path)
+            if args.command == "workflow-plan":
+                print(json.dumps(workflow_plan(config, path.parent, path, run_id=args.run), indent=2))
+            elif args.command == "record-choice":
+                if not args.confirm_choice:
+                    raise ValueError("Obtain an explicit user decision before --confirm-choice; no choice recorded")
+                record_choice(config, path.parent, path, args.option, args.selection, args.reason, run_id=args.run)
+                print(f"Choice recorded; index: {build_index(config, path.parent, path, run_id=args.run)}")
+            elif args.command == "build-index":
+                print(build_index(config, path.parent, path, run_id=args.run).resolve().as_uri())
+            else:
+                print(prepare_infographic_content(config, path.parent, path, args.output, run_id=args.run))
+            return 0
+        except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+            print(f"Workflow guidance failed: {exc}", file=sys.stderr)
+            return 1
     if args.command == "discover-models":
         from .discovery import discover_and_report
         try:
@@ -638,7 +699,7 @@ def main(argv=None):
             question_passing_policy(config, questions)
             models, _ = grading_models(args.model_config)
             cache_agents = [agent for agent in enabled_agents(args.model_config)
-                            if agent in {"ocr", "grading", "moderation"}]
+                            if agent in {"ocr", "grading", "moderation", "batch_grading", "batch_metadata_ocr"}]
             cache_path = (cache_directory(args.model_config, resolve_path(path.parent, config["exam"]["output_dir"]) / "grading")
                           if cache_agents else None)
             if (resolve_path(path.parent, config["exam"]["output_dir"]) / "grading").exists():
@@ -1175,44 +1236,52 @@ def main(argv=None):
         print("AI analysis approved; later changes invalidate the approval.")
         return 0
     if args.command == "advanced-report":
-        from .advanced import create_advanced_report, read_approved_analysis, image_generation_settings
+        from .advanced import create_advanced_report, read_approved_analysis, inspect_image_report
         from .run_context import run_directory
 
         analysis_dir = run_directory(config, path.parent, args.run) / "ai-analysis"
+        tracker = None
         try:
             import re
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.report_name):
                 raise ValueError("Report name must be a simple directory name of at most 64 characters")
-            if args.no_infographics and args.infographics:
-                raise ValueError("--no-infographics cannot be combined with --infographics")
+            if args.no_infographics and (args.infographics or args.reuse_infographics is not None):
+                raise ValueError("--no-infographics cannot be combined with image generation or reuse")
             if not args.infographics and (args.image_model or args.image_model_config or args.confirm_cost):
                 raise ValueError("Image overrides and cost consent require --infographics")
             root, validated, _, _, _, _ = read_approved_analysis(config, path.parent, path, run_id=args.run)
             if (root / args.report_name).exists():
                 raise ValueError("Advanced reports already exist; choose a new --report-name")
-            image_settings = image_generation_settings(root, args.image_model, args.image_model_config) if args.infographics else None
+            image_settings = inspect_image_report(
+                config, path.parent, path, run_id=args.run, image_model=args.image_model,
+                image_model_config=args.image_model_config, report_name=args.report_name,
+                infographic_content=args.infographic_content) if args.infographics else None
             model_config_path = image_settings["model_config_path"] if image_settings else None
             if image_settings:
                 print(f"Infographic target: project={image_settings['project']}, "
                       f"location={image_settings['location']}, model={image_settings['model']}. "
-                      f"Up to {len(validated[3]) + 1} single-attempt requests send reviewed analysis text; "
-                      "cached images can reduce requests. Verify current image/token prices before consent.")
+                      f"Up to {image_settings['request_count']} single-attempt requests send aggregate statistics only; "
+                      "teaching labels are rendered locally. Verify current image/token prices before consent.")
                 if not args.confirm_cost:
                     print("No request sent. Obtain data and cost approval and rerun with --confirm-cost.",
                           file=sys.stderr)
                     return 1
-            tracker = TelemetryTracker(log_dir=analysis_dir / "telemetry", config_path=model_config_path)
+            tracker = TelemetryTracker(log_dir=analysis_dir / args.report_name / "telemetry",
+                                       config_path=model_config_path)
             set_active_tracker(tracker)
             output = create_advanced_report(config, path.parent, path, run_id=args.run,
                                             infographics=args.infographics, image_model=args.image_model,
-                                            image_model_config=args.image_model_config, report_name=args.report_name)
-            if tracker.traces:
-                tracker.write_cost_report(analysis_dir)
-        except (OSError, ValueError, KeyError) as exc:
+                                            image_model_config=args.image_model_config, report_name=args.report_name,
+                                            image_revision=image_settings["revision_token"] if image_settings else None,
+                                            reuse_infographics=args.reuse_infographics,
+                                            infographic_content=args.infographic_content)
+        except Exception as exc:
             print(f"Advanced reporting failed: {exc}", file=sys.stderr)
             return 1
         finally:
             set_active_tracker(None)
+            if tracker is not None and tracker.traces:
+                tracker.write_cost_report(analysis_dir / args.report_name)
         print(f"Advanced reports saved to {output}. Review them before sharing.")
         return 0
     if args.command == "cost-report":
@@ -1228,6 +1297,7 @@ def main(argv=None):
                 grading_dir / "telemetry" / "gemini_usage.jsonl",
                 run_dir / "ai-analysis" / "telemetry" / "gemini_usage.jsonl",
             ]
+            telemetry_files.extend(sorted((run_dir / "ai-analysis").glob("*/telemetry/gemini_usage.jsonl")))
 
             tracker = TelemetryTracker(log_dir=grading_dir / "telemetry")
             for tf in telemetry_files:

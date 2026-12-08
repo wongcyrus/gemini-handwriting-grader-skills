@@ -182,7 +182,7 @@ def inspect_regrade(config, config_dir, config_path, run_id, parent_run, questio
         crop_approval = file_hash(crop_root / "approval.json")
     models, model_hash = grading_models(Path(model_config_path))
     cache_agents = [agent for agent in enabled_agents(Path(model_config_path))
-                    if agent in {"ocr", "grading", "moderation"}]
+                    if agent in {"ocr", "grading", "moderation", "batch_grading", "batch_metadata_ocr"}]
     cache_root = cache_directory(Path(model_config_path), target / "grading") if cache_agents else None
     if reuse_parent_cache:
         parent_cache = parent[1].get("cache_root")

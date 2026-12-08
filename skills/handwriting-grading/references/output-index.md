@@ -1,11 +1,17 @@
 # Private offline teacher output index
 
-Maintain `exam.output_dir/index.html` yourself after the output directory exists.
-It is an assistant-maintained navigation guide, not a CLI artifact, publication
+Maintain `exam.output_dir/index.html` with `build-index --exam EXAM [--run CHILD]`.
+It is a private managed navigation guide, not a publication
 mechanism or approval. It opens locally without a server or internet. Treat both
 the index and all linked materials as private.
 
 ## Refresh contract
+
+Read `workflow-plan --exam EXAM --json` and `capabilities --json` first.
+Record actual explicit optional choices using `record-choice --confirm-choice`;
+never infer them from files. The CLI planner emits unresolved questions and missing
+flags, not a wizard or consent. The assistant asks the questions and refreshes
+the managed index. Choices, current gates and historical outcomes stay separate.
 
 Inspect actual files, manifests and current hash-bound approvals on resume and
 after every output creation, edit, failure, archive or cleanup. Refresh before
@@ -14,8 +20,11 @@ Recheck after review saves, recovery, child runs, exports and cost summaries, no
 only successful stages. An unsuccessful stage can leave partial outputs or no
 output; say which occurred. Do not turn index maintenance into any gated operation.
 
-Show recommended current deliverables first, then group other existing outputs
-by stage, version and child run. Useful collections include review workbooks,
+Show current deliverables first, then the fixed preparation/attendance, rubric,
+regions, grading/recovery, grouping/review, reports/statistics, analysis, Office,
+distribution and retention ledger. Preserve selected/skipped/not-applicable
+choices, their reasons, current gates, supported next actions and historical
+failures or superseded versions. Useful collections include review workbooks,
 standard reports, statistics, advanced reports, distribution previews/exports,
 archives and cost summaries. Give each link a short plain-language description
 and any review/sharing warning. Label **partial**, **failed**, **stale**,
@@ -33,8 +42,9 @@ those contents into the guide.
 - Use a self-contained page with meaningful headings, keyboard-accessible links,
   readable text, and no scripts, external styles/fonts or remote resources.
 - Resolve links relative to the index, URL-encode each path component, and HTML
-  escape labels and attribute values. Do not emit absolute filesystem paths or
-  `file://` links. Link only intended outputs inside the private output tree.
+  escape labels and attribute values. Hyperlinks must not use absolute filesystem
+  paths or `file://` URLs. Diagnostic CLI commands may contain private exam paths;
+  this guide remains private. Link only intended outputs inside the output tree.
 - Own only the single section delimited by
   `<!-- handwriting-grading:index:start -->` and
   `<!-- handwriting-grading:index:end -->`. Preserve all user content outside

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": ".venv/bin/handwriting-grader guard-tool --repo .",
+        "powershell": ".venv/Scripts/handwriting-grader.exe guard-tool --repo .",
+        "matcher": ".*",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
