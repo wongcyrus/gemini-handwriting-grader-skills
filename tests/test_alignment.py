@@ -43,7 +43,7 @@ class AlignmentTests(unittest.TestCase):
 
     def test_recovers_rotation_and_content_scale_on_same_canvas(self):
         reference = form_image()
-        for scale, angle in ((0.98, 0), (1.02, 0), (1, 1), (0.99, 0.6)):
+        for scale, angle in ((0.94, 0), (0.98, 0), (1.02, 0), (1.06, 0), (1, 1), (0.99, 0.6)):
             with self.subTest(scale=scale, angle=angle):
                 distorted = reference.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor="white")
                 distorted = distorted.resize((round(800 * scale), round(1000 * scale)), Image.Resampling.BICUBIC)

@@ -61,7 +61,7 @@ There is no automatic page flipping, page reordering or perspective correction.
 
 Canvas normalization is bounded to output/input scale factors 0.9--1.1 with at
 most 1% relative aspect-ratio difference. Additional content scale is limited to
-0.95--1.05, rotation to 5 degrees and translation to the smaller of 150 pixels or
+0.90--1.10, rotation to 5 degrees and translation to the smaller of 150 pixels or
 10% of the shorter page side. Changes outside these bounds require source inspection,
 not blind stretching or another paid request. Alignment cannot recover clipped data.
 Review the first script's orientation and page order when approving regions.

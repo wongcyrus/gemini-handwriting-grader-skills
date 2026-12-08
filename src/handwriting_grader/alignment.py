@@ -35,8 +35,14 @@ def _phase_correlation(reference, current):
 
     sub_x = offset(correlation[y, (x - 1) % width], correlation[y, x], correlation[y, (x + 1) % width])
     sub_y = offset(correlation[(y - 1) % height, x], correlation[y, x], correlation[(y + 1) % height, x])
+    rows = (np.arange(y - 3, y + 4) % height)[:, None]
+    cols = (np.arange(x - 3, x + 4) % width)[None, :]
+    local_energy = float(np.sum(np.maximum(correlation[rows, cols], 0.0)))
+    std = float(np.std(correlation))
+    psr = (float(correlation[y, x]) - float(np.mean(correlation))) / std if std > 1e-8 else 0.0
+    confidence = max(float(correlation[y, x]), local_energy if psr >= 5.0 else 0.0)
     return float(2 * ((x if x <= width // 2 else x - width) + sub_x)), \
-        float(2 * ((y if y <= height // 2 else y - height) + sub_y)), float(correlation[y, x])
+        float(2 * ((y if y <= height // 2 else y - height) + sub_y)), confidence
 
 
 def _estimate(reference, current, size):
@@ -126,7 +132,7 @@ def align_page(image, reference):
         matrix, translation = update @ matrix, update @ translation + shift
         scale = float(np.hypot(matrix[0, 0], matrix[1, 0]))
         angle = math.degrees(math.atan2(matrix[1, 0], matrix[0, 0]))
-        if not 0.95 <= scale <= 1.05 or abs(angle) > 5 or np.max(np.abs(translation)) > min(150, min(reference.size) * 0.1):
+        if not 0.90 <= scale <= 1.10 or abs(angle) > 5 or np.max(np.abs(translation)) > min(150, min(reference.size) * 0.1):
             raise ScannerAlignmentError("estimated correction exceeds safe shift, rotation or content-scale bounds")
         aligned = _warp(normalized, matrix, translation)
     else:
