@@ -13,6 +13,7 @@ dependencies = [
   "pypdf>=6.5,<7",
   "Pillow>=11,<13",
   "matplotlib>=3.9,<4",
+  "numpy>=1.26,<3",
   "google-genai>=2.30,<3",
   "pydantic>=2,<3",
   "mammoth>=1.8,<2",

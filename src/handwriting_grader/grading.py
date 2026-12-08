@@ -190,6 +190,8 @@ def grading_models(model_config_path):
 
 
 def render_scripts(config, config_dir, manifest, total_pages, staging):
+    from .alignment import ScannerAlignmentError, align_page
+
     pdf = resolve_path(config_dir, config["exam"]["scanned_pdf"])
     try:
         pages = render_pdf_to_images(
@@ -205,12 +207,42 @@ def render_scripts(config, config_dir, manifest, total_pages, staging):
     if len(pages) != total_pages:
         raise ValueError("Rendered PDF page count changed")
     per_script = len(manifest["pages"])
+    originals = staging / "original-images"
+    aligned_pages = staging / "aligned-images"
+    originals.mkdir(mode=0o700)
+    aligned_pages.mkdir(mode=0o700)
+    regions = resolve_path(config_dir, config["exam"]["output_dir"]) / "regions"
+    corrected_pages, records = [], []
     for index, page in enumerate(pages):
         layout = manifest["pages"][index % per_script]
-        with Image.open(page) as image:
-            if image.size != (layout["width"], layout["height"]):
-                raise ValueError("A scanned page has different dimensions from its approved layout")
-    return pages
+        original = originals / f"{index}.jpg"
+        shutil.copy2(page, original)
+        reference = regions / "images" / f"{index % per_script}.jpg"
+        corrected = aligned_pages / f"{index}.jpg"
+        with Image.open(original) as image, Image.open(reference) as template:
+            if template.size != (layout["width"], layout["height"]):
+                raise ValueError("Approved reference page dimensions changed")
+            try:
+                aligned, evidence = align_page(image, template)
+            except ScannerAlignmentError as exc:
+                raise ScannerAlignmentError(
+                    f"Scanner correction uncertain at PDF page {index + 1} "
+                    f"(Script #{index // per_script + 1}): {exc}. "
+                    "No grading model has been called. Inspect the source; corrections to "
+                    "the source PDF require fresh preparation and approvals."
+                ) from exc
+            if evidence["corrected"]:
+                aligned.save(corrected, format="JPEG", quality=95)
+            else:
+                shutil.copy2(original, corrected)
+        records.append({**evidence, "pdf_page": index + 1,
+                        "source_sha256": file_hash(original), "reference_sha256": file_hash(reference),
+                        "corrected_sha256": file_hash(corrected)})
+        corrected_pages.append(corrected)
+    atomic_json(staging / "scanner-alignment.json", {
+        "version": 1, "method": "fft-quadrant-similarity-v1", "completed": True, "pages": records,
+    })
+    return corrected_pages
 
 
 def crop_image(path, box):
@@ -1913,6 +1945,19 @@ def grade_exam(config, config_dir, config_path, model_config_path, project, loca
         approved_inputs(config, config_dir, config_path)
         if file_hash(model_config_path) != model_hash:
             raise ValueError("Model configuration changed before grading")
+        alignment_report = Path(temp) / "scanner-alignment.json"
+        with alignment_report.open(encoding="utf-8") as file:
+            alignment = json.load(file)
+        alignment_records = alignment.get("pages")
+        if (alignment.get("version") != 1 or alignment.get("completed") is not True
+                or not isinstance(alignment_records, list) or len(alignment_records) != len(pages)):
+            raise ValueError("Scanner alignment evidence is incomplete")
+        for index, (page, record) in enumerate(zip(pages, alignment_records)):
+            if (record.get("pdf_page") != index + 1
+                    or record.get("corrected_sha256") != file_hash(page)
+                    or record.get("source_sha256") != file_hash(Path(temp) / "original-images" / f"{index}.jpg")
+                    or record.get("reference_sha256") != region_manifest["pages"][index % len(region_manifest["pages"])]["sha256"]):
+                raise ValueError("Scanner alignment evidence does not match the page images")
         try:
             target.mkdir(mode=0o700)
         except FileExistsError as exc:
@@ -1927,6 +1972,12 @@ def grade_exam(config, config_dir, config_path, model_config_path, project, loca
             image = image_dir / f"{index}.jpg"
             shutil.copy2(page, image)
             image_hashes.append(file_hash(image))
+        shutil.copytree(Path(temp) / "original-images", target / "original-images")
+        shutil.copy2(alignment_report, target / "scanner-alignment.json")
+        original_hashes = [file_hash(target / "original-images" / f"{index}.jpg") for index in range(len(pages))]
+        if (image_hashes != [record["corrected_sha256"] for record in alignment_records]
+                or original_hashes != [record["source_sha256"] for record in alignment_records]):
+            raise ValueError("Scanner page images changed while saving the grading run")
         manifest = {
             "version": 1, "exam_config_sha256": config_hash(config),
             "pdf_sha256": region_manifest["pdf_sha256"],
@@ -1941,6 +1992,8 @@ def grade_exam(config, config_dir, config_path, model_config_path, project, loca
             "metadata_fields": ["ID", "CLASS", "NAME"],
             "grading_mode": mode,
             "id_gate_version": 1,
+            "scanner_alignment_sha256": file_hash(target / "scanner-alignment.json"),
+            "original_image_sha256": original_hashes,
         }
         if attendance:
             manifest["attendance_approval_sha256"] = attendance[1]
@@ -1950,6 +2003,10 @@ def grade_exam(config, config_dir, config_path, model_config_path, project, loca
         atomic_json(target / "results.json", results)
         metadata_candidates = load_metadata_candidates(config, config_dir, config_path)
         metadata_roster = load_metadata_roster(config, config_dir, config_path)
+        corrected_count = sum(bool(record["corrected"]) for record in alignment_records)
+        if corrected_count:
+            print(f"Scanner correction: {corrected_count}/{len(pages)} pages corrected; "
+                  f"originals and evidence preserved in {target}")
         with grading_lock(target):
             continue_grading(target, results, questions, boxes, summary, config["layout"]["pages_per_student"],
                              models, project, location, provider_factory, cache_agents, cache_root,

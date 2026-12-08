@@ -20,7 +20,7 @@ from handwriting_grader.regions import file_hash
 
 class GuidanceTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = test_grading.GradingTests("test_grading_preserves_rendered_pages_without_scan_heuristics")
+        self.fixture = test_grading.GradingTests("test_grading_preserves_original_scans_and_retry_uses_registered_images")
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.root = self.fixture.root / "output"

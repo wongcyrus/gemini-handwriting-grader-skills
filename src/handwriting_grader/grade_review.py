@@ -80,6 +80,15 @@ def verify_grading_run(config, config_dir, config_path, *, require_completed=Tru
     for index, digest in enumerate(image_hashes):
         if file_hash(root / "images" / f"{index}.jpg") != digest:
             raise ValueError("A grading image changed")
+    if run_id is None and manifest.get("scanner_alignment_sha256") is not None:
+        if file_hash(root / "scanner-alignment.json") != manifest["scanner_alignment_sha256"]:
+            raise ValueError("Scanner alignment evidence changed")
+        original_hashes = manifest.get("original_image_sha256")
+        if not isinstance(original_hashes, list) or len(original_hashes) != len(image_hashes):
+            raise ValueError("Original scanner image manifest is invalid")
+        for index, digest in enumerate(original_hashes):
+            if file_hash(root / "original-images" / f"{index}.jpg") != digest:
+                raise ValueError("An original scanner image changed")
     with (root / "results.json").open(encoding="utf-8") as file:
         results = json.load(file)
     if results.get("version") != 1 or (require_completed and results.get("completed") is not True):

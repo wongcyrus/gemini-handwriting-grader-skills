@@ -276,8 +276,10 @@ checkpoint filename or overwriting a run.
    which can run before scans.
 2. Run offline `preflight --exam EXAM` before region preparation. It validates
    inputs, not scan orientation, page sequence, credentials, model access or approval.
-   Do not add a separate heuristic scan check or automatically align, flip or
-   reorder pages. Review Gemini-extracted identities for all students against
+   Do not add a separate heuristic scan check or automatically flip or
+   reorder pages. New-run `grade` performs bounded offline FFT scanner correction
+   against approved regions, including small size/scale differences; it stops
+   before model calls if registration is uncertain. Review extracted identities against
    the roster and crops; resolve unreadable, missing, duplicate or unmatched IDs
    with the teacher. Readable IDs do not verify other pages.
    No mandatory paid printed-marker stage is required. If attendance is configured,
@@ -292,6 +294,9 @@ checkpoint filename or overwriting a run.
 5. Follow [grading](references/grading.md): retain the chosen mode, or explain
    `batch` (default, question chunks) versus `item` (per-answer grading plus
    moderation) if unresolved. Preview actual planned bounds before consent.
+   Scanner correction is automatic, not another proceed/skip question. Preserve
+   `grading/original-images/` and `grading/scanner-alignment.json` alongside the
+   registered `grading/images/`. Existing runs are never silently realigned.
    After region approval, read metadata for **all students first**, with no
    answer crops sent. Continue automatically only if every ID is readable,
    unique and the set exactly matches the expected present-student roster.

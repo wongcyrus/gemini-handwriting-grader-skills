@@ -55,6 +55,10 @@ class RegradingTests(unittest.TestCase):
                 draw.line([(0, y_off), (200, y_off)], fill="black", width=2)
             draw.text((15, 5), str(idx + 1), fill="black")
             draw.text((10, 120), f"Page {idx}", fill="black")
+            draw.rectangle((10, 180, 90, 270), outline="black", width=2)
+            draw.text((15, 190), "Question one", fill="black")
+            draw.rectangle((110, 180, 190, 270), outline="black", width=2)
+            draw.text((115, 190), "Question two", fill="black")
             pages.append(img)
         pages[0].save(self.root / "scan.pdf", save_all=True, append_images=pages[1:], resolution=72.0)
         self.questions = [

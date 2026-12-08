@@ -249,7 +249,7 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
     evidence = {
         "rubric": [base / "rubric" / "rubric.xlsx", base / "rubric" / "approval.json"],
         "regions": [base / "regions" / "manifest.json", base / "regions" / "approval.json"],
-        "grading": [root / "grading" / "manifest.json"],
+        "grading": [root / "grading" / "manifest.json", root / "grading" / "scanner-alignment.json"],
         "review": [root / "grading" / "review.xlsx", root / "grading" / "approval.json"],
         "analysis": [root / "ai-analysis" / "review.xlsx", root / "ai-analysis" / "approval.json"],
         "office": [root / "ai-analysis"],

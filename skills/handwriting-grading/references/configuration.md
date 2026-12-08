@@ -158,7 +158,9 @@ verification is not cached; logging settings are not applied.
 Cache hits never substitute for cost consent or review. Credentials must remain
 outside configuration and Git.
 Preflight is offline input validation; it does not check scan orientation,
-page sequence or model access. Rendered pages are not automatically aligned.
+page sequence or model access. New-run grading automatically registers copied
+pages to approved layouts using bounded offline FFT/scale correction; uncertain
+registration stops before model calls. Original scans and existing runs stay unchanged.
 Changing exam configuration invalidates approvals: settle relevant settings first,
 then explicitly review again if an intentional later change requires it.
 

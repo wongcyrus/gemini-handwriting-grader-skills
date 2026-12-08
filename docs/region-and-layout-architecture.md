@@ -31,14 +31,19 @@ Exam answer sheets use physical pixel bounding boxes anchored to rendered 200 DP
 ## 2. Input Validation & Layout Preparation (`prepare-regions`)
 
 1. Run offline `preflight` for input validation. No heuristic orientation/sequence
-   check or automatic page alignment is performed.
+   check is performed; region preparation does not transform pages.
 2. `prepare-regions` reads `exam.scanned_pdf` and `layout.pages_per_student`.
 3. Uses `render_pdf_to_images` (`pypdfium2`) to render the first script's $N$ pages into `output/regions/images/0.jpg`, `1.jpg`, etc.
 4. Generates `output/regions/manifest.json` recording pixel dimensions `(width, height)` and SHA-256 hashes for each layout page.
 5. Review the first script's page order, orientation and all boxes. Regions can be approved interactively in `review-regions` or headlessly after editing `annotations.json` via `handwriting-grader approve-regions --exam exam.yaml --confirm-reviewed`.
 
-Grading retains rendered page bytes before cropping and validates page count and
-dimensions against the approved layout. Gemini extracts every student's metadata;
+New-run grading preserves raw rendered pages in `grading/original-images/` and
+automatically creates registered copies in `grading/images/` using bounded offline
+FFT similarity registration. Small canvas-size/content-scale differences are supported;
+uncertain registration stops before model calls. The hash-bound
+`grading/scanner-alignment.json` records per-page evidence. The source PDF and approved
+region pages stay unchanged, as do existing runs during recovery.
+Gemini extracts every student's metadata;
 answer crops are not processed until all IDs are nonempty, unique and exactly
 cover the expected present-student roster. Failures stop the run and report exact
 PDF page/script numbers in `grading/id-check.json` for source-file inspection.

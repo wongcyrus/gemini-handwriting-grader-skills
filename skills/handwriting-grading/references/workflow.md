@@ -37,7 +37,8 @@ development, paid execution and human approval require separate authorization.
    An explicit selection uses roster/template validation, not full scan preflight.
    Preserve partial or stale answer-sheet folders instead of overwriting them.
 2. **Preflight/attendance:** offline input validation before regions, without a
-   heuristic orientation/sequence check or automatic image alignment. Review all
+   heuristic orientation/sequence check. New-run grading performs bounded offline
+   FFT scanner registration; uncertainty stops before model calls. Review all
    extracted identities against the roster and crops during score review; never
    silently reorder or rotate scans. No mandatory paid scan-marker stage. Review and
    approve attendance's current version separately; see [attendance](attendance.md).

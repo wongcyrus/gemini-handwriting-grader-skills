@@ -194,7 +194,7 @@ When the user approves retry or needs to rerun metadata/a question after reviewe
 ```sh
 handwriting-grader retry-grading --exam exam.yaml [--re-ocr-id | --re-ocr-metadata] [--question Q] [--confirm-cost]
 ```
-1. **Unchanged Page Images**: New runs copy rendered pages unchanged before cropping, without heuristic orientation/sequence checks or automatic alignment. Retries preserve existing images, including older run images. Basic input, page-count, dimension and approval validation remains.
+1. **Preserved Source and Registered Copies**: New runs automatically apply bounded offline FFT/scale registration against approved region pages before cropping. Uncertainty stops before model calls. Raw pages remain in `grading/original-images/`; `grading/scanner-alignment.json` records corrections, confidence and hashes. Source PDFs stay unchanged; retries preserve saved registered images, including older runs. Page count, registration bounds, evidence and approvals remain validated; pages are never flipped or reordered automatically.
 2. **Isolated Retry & Targeted Re-runs**: Retries `grading_failed=True` / `raw_mark is None` items, or re-runs only metadata OCR (`--re-ocr-id`, `--re-ocr-metadata`) or a single question (`--question Q`).
 3. **Local Pre-Filter**: Runs `is_blank_cell` before any grading API call.
 4. **Question Re-moderation**: Re-moderates affected questions once all student marks are restored.

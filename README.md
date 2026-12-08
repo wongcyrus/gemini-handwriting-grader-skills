@@ -19,8 +19,10 @@ for stage-by-stage inputs, human decisions, outputs and known missing behavior.
 The assistant-led skill reuses verified settings, resumes from actual checkpoints,
 and maintains an optional [private offline output index](skills/handwriting-grading/references/output-index.md).
 Review/grouping and report formatting are offline by default; paid stages require
-separate data and cost consent. Gemini reads image crops directly; no heuristic
-scan-orientation check or automatic page alignment is applied.
+separate data and cost consent. Gemini reads image crops directly. New-run grading
+uses bounded offline FFT scanner registration for small shifts, skew and size/scale
+differences; uncertain matches stop before model calls. Original scans and existing
+runs remain unchanged; no automatic page flipping/reordering is performed.
 
 Shared workflow refinements from the Amazon Bedrock edition are available here,
 while Gemini still uses the Google GenAI SDK and Vertex project/location settings:
@@ -262,7 +264,11 @@ If transient Vertex AI errors (e.g. 429 quota limits, 504 timeouts, 5xx server e
 .venv/bin/handwriting-grader retry-grading --exam exam.yaml --re-ocr-id --confirm-cost
 .venv/bin/handwriting-grader retry-grading --exam exam.yaml --question 1.1 --confirm-cost
 ```
-During `grade`, rendered pages are copied unchanged before cropping. Review
+During new-run `grade`, copied pages are automatically registered to the approved
+layout before cropping. Uncertainty stops before model calls. Raw pages remain in
+`grading/original-images/`; transforms/confidence/hashes are recorded in
+`grading/scanner-alignment.json`. Existing runs are never realigned by retry.
+See [scanner bounds and review](skills/handwriting-grading/references/regions.md#scan-and-crop-review). Review
 every extracted identity against the roster and image; unreadable, missing,
 duplicate or unmatched IDs need human resolution. A readable ID does not verify
 the order or completeness of the remaining pages.

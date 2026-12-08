@@ -59,8 +59,12 @@
    total of all failed calls/SDK retries. Report unknown usage/rates honestly
    after both success and failure; Google billing is authoritative.
 
-   Rendered pages are copied unchanged before cropping, without a heuristic scan
-   check or automatic page alignment. **All-student ID gate:** metadata crops
+   New runs automatically apply bounded offline FFT scanner registration, including
+   small size/scale changes, before cropping. Uncertain registration stops before
+   model calls; inspect the reported source pages instead of retrying blindly.
+   Raw rendered pages and the source PDF remain unchanged; see
+   [scanner correction and evidence](regions.md#scan-and-crop-review).
+   **All-student ID gate:** metadata crops
    (`ID`, `CLASS`, `NAME`) are extracted for all students before any answer crop
    is read or submitted. Every ID must be nonempty, unique and match the expected
    present-student roster exactly; scan order need not match roster order and

@@ -3,7 +3,8 @@
 ## Prerequisites
 
 - Successful offline preflight for input validation. There is no separate
-  heuristic scan-orientation/sequence check or automatic page alignment.
+  heuristic scan-orientation/sequence check. Scanner registration runs during
+  new-run grading against the approved page images, not during region setup.
 - **Approved rubric (`output_dir/rubric/rubric.xlsx` + `approval.json`)**: Always extract/import
   and approve the rubric (`approve-rubric --confirm-reviewed`) before running `suggest-regions`
   so Gemini receives the finalized list of question IDs and does not waste calls or miss sub-questions.
@@ -50,10 +51,27 @@
 
 ## Scan and crop review
 
-Grading copies rendered pages unchanged before cropping; it does not heuristically
-reject, align, rotate or reorder them. Basic page-count and approved-layout
-dimension validation remains in place. Review the first script's orientation and
-page order when approving regions.
+New-run grading automatically registers copies of rendered pages to the approved
+layout before cropping. It reuses the historical four-quadrant FFT phase-correlation
+approach, extended with subpixel similarity fitting for small content-scale changes.
+At least three quadrants must agree; conflicting answer panels cannot independently
+move a correctly placed ID box. Confidence, convergence and final image agreement
+are checked. Uncertainty stops with exact PDF page/script numbers before model calls.
+There is no automatic page flipping, page reordering or perspective correction.
+
+Canvas normalization is bounded to output/input scale factors 0.9--1.1 with at
+most 1% relative aspect-ratio difference. Additional content scale is limited to
+0.95--1.05, rotation to 5 degrees and translation to the smaller of 150 pixels or
+10% of the shorter page side. Changes outside these bounds require source inspection,
+not blind stretching or another paid request. Alignment cannot recover clipped data.
+Review the first script's orientation and page order when approving regions.
+
+The source PDF and approved region images remain unchanged. Each new run preserves
+raw rendered pages in `grading/original-images/`, registered copies in
+`grading/images/`, and per-page transformations, confidence and hashes in
+`grading/scanner-alignment.json`. Review/recovery validates the preserved evidence.
+Retries and child regrading reuse the saved registered images; child provenance
+retains the original parent evidence. Existing runs are never silently realigned.
 
 Review Gemini-extracted IDs, names and classes for every student against the
 roster and crops. Before any answers are processed, the engine requires all IDs
@@ -83,7 +101,8 @@ against a local fake service, not with a live model.
 
 If preparation detects an existing run, stop and ask the user to choose a new
 output directory only if it cannot be safely reused for the requested review.
-Do not delete the existing run to retry. Preserve `regions/images/` and
-`grading/images/` during cleanup: these are approval-bound review evidence.
+Do not delete the existing run to retry. Preserve `regions/images/`,
+`grading/images/`, `grading/original-images/` and `grading/scanner-alignment.json`
+during cleanup: these are approval-bound review evidence.
 Missing referenced images require an explained, separately authorized exact
 backup restoration, not silent regeneration.

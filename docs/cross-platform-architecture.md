@@ -6,7 +6,7 @@ This document details the technical design and runtime architecture of the `gemi
 
 1. **Self-Contained Portability**: Every exam or assignment directory must be 100% self-contained and operable without needing to run inside the repository root.
 2. **Zero System Dependencies for PDF Rasterization**: PDF page rendering must run purely in Python without requiring OS-level package managers (`apt-get install poppler-utils`, `brew install poppler`, or `winget install poppler`).
-3. **Sub-Pixel Dimensional Determinism**: Page rasterization dimensions `(width, height)` must match exactly across all platforms and align with teacher-approved bounding-box pixel layouts down to the pixel.
+3. **Approved Coordinate Frame**: Registered copies use the teacher-approved pixel dimensions. Bounded offline FFT similarity registration handles small scanner size/scale differences while preserving raw pages and stopping on uncertainty.
 4. **Standard Cross-Platform Archival**: Backups must use standard ZIP compression compatible natively with Windows File Explorer, macOS Finder, and Linux without third-party tools.
 
 ---
@@ -49,11 +49,13 @@ Historically, PDF-to-image conversion required calling Poppler's external `pdfto
 - macOS (`x86_64`, Apple Silicon `arm64`)
 
 ### 3.2 Dimension Parity Verification
-The pipeline enforces strict dimension matching:
-```python
-if image.size != (layout["width"], layout["height"]):
-    raise ValueError("A scanned page has different dimensions from its approved layout")
-```
+Region preparation records the reference dimensions. New-run grading normalizes
+small canvas-size differences and uses four-quadrant FFT phase correlation with
+subpixel similarity fitting to correct scanner shift, skew and content scale.
+At least three quadrants must support the same motion, within strict bounds and
+with sufficient final image agreement; uncertainty stops before model calls.
+See [scanner bounds and preserved evidence](../skills/handwriting-grading/references/regions.md#scan-and-crop-review).
+Original PDFs, raw rendered pages and approved reference images are not overwritten.
 At 200 DPI (`scale = 200 / 72.0`), `pypdfium2` and `pdftoppm` generate identical output:
 - **`VTC Test.pdf` Page 1**: `(1654, 2338)` pixels, RGB JPEG.
 - **`VTC Test.pdf` Page 2**: `(1654, 2338)` pixels, RGB JPEG.
