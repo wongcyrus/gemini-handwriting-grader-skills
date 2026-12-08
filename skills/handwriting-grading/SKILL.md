@@ -3,13 +3,73 @@ name: handwriting-grading
 description: >-
   Guides preparation and human review of scanned handwriting grading with
   Gemini Handwriting Grader. Use for exam configuration, input validation,
-  rubric and bounding-box review, grading review, reports, or safe planning
+  mandatory task decisions, rubric and bounding-box review, grading review,
+  reports, or safe planning
   of student-score distribution. Does not provide a general OCR service or
   authorize automated grading or email.
-version: 2
+version: 3
 ---
 
 # Human-reviewed handwriting grading
+
+## Mandatory task decisions
+
+**Core stages are mandatory and cannot be skipped. Add-on tasks must be offered,
+but their execution can be explicitly declined.**
+
+At start/resume, show the core stages and add-on checklist below in plain language,
+including current approvals and recorded decisions. Do not offer skip for core
+stages or applicable safety gates. Explain the required action or ask which
+supported route to use, such as rubric import versus extraction. If the user
+declines a required action or its cost, pause or stop; do not continue past it.
+
+For each unresolved add-on, use the available structured question tool:
+**"Proceed with [add-on] ([purpose]; offline/paid), or skip it?"**
+Wait for an explicit answer; do not preselect proceed or infer skip from silence,
+"next step", a default, an existing artifact or missing configuration.
+The planner's questions are readiness advice, not the complete task checklist;
+an omitted planner question does not waive this interaction requirement.
+On resume, an earlier add-on checkpoint without a recorded decision is still unresolved:
+offer it at the next safe boundary. For valid existing outputs, offer reuse as
+proceed; never rerun approved work just to fill the checklist.
+
+Record each actual decision and reuse it on resume. A bulk "skip remaining tasks"
+applies only to listed selectable add-ons, never core stages or applicable gates.
+After listing exactly which add-ons it covers, record each explicit skip.
+Explain unmet prerequisites instead of silently dropping dependent tasks.
+Skipping AI feedback does not silently skip Word/PPT or infographics: explain
+the dependency and obtain a decision to skip those too or revisit AI feedback.
+Never skip required identity checks, human approvals or safety gates to continue.
+Selecting proceed is not paid consent, approval, email dispatch or deletion
+permission; all separate gates remain mandatory.
+
+Before calling the workflow complete, show core stages as complete/current,
+blocked or pending, never skipped. Show add-ons as completed, explicitly skipped,
+blocked or undecided, with reasons and pending decisions. Unresolved required
+work means the workflow is paused, not complete. For a narrowly scoped request,
+report only that stage complete; its prerequisites still cannot be bypassed.
+
+## Non-skippable core stages
+
+Reuse valid current evidence rather than repeating completed work; reuse is not
+skipping. These requirements apply to the requested stage and its dependencies.
+
+| Core stage | Required action |
+|---|---|
+| Input validation | Validate the relevant configuration, roster, scans and input consistency before dependent work; run preflight before region preparation. |
+| Rubric preparation and approval | Choose offline XLSX import or paid DOCX extraction; the teacher must review every question, criterion and maximum and approve the rubric. |
+| Region setup and approval | Choose manual boxes or paid layout suggestions; the teacher must review every page and box and approve regions. |
+| Metadata identity gate | Check all students' metadata first; every ID must be readable, unique and match the present roster before processing answers. |
+| Grading | Use supported grading/recovery and preserve checkpoints; an incomplete run is not completed grading. |
+| Human score review and approval | The teacher reviews every identity, answer, mark and exception, resolves unscored items, then explicitly approves scores before score-dependent reports or distribution. |
+
+| Conditional gate | When it is non-skippable |
+|---|---|
+| Attendance review and approval | Whenever attendance is configured; do not remove configured attendance to bypass its approval. |
+| AI analysis review and approval | Before using generated analysis in reports or distribution; declining review blocks those uses. |
+| Paid-stage preview and cost consent | Before every paid stage, including selected add-ons and recovery. No consent means pause, not implicit authorization. |
+| Email review and dispatch consent | Before sending: exact preview, human approval and separate dispatch authorization. |
+| Cleanup backup and deletion consent | Before deletion: review the exact plan, verify the required backup and obtain separate authorization. |
 
 ## Prerequisites and scope
 
@@ -63,23 +123,34 @@ trial requests. Read-only metadata and official pricing research remain separate
 from inference. Label offline assistant-authored drafts honestly, never as model
 results or approval.
 
-## Mandatory optional-choice checkpoints
+## Required task checklist
+
+These are selectable add-ons: offering each is mandatory, execution is not.
+The core stages and applicable gates above are not part of this skip menu.
 
 Assume the teacher does not know the available options. At start/resume, explain
-the required roadmap and optional branches. Ask unresolved choices through the
+the required roadmap and task decisions. Ask unresolved choices through the
 available structured question tool, in plain language:
 
-| Checkpoint | Choices to offer |
+| Selectable add-on | Required decision and checkpoint |
 |---|---|
-| Before preparation | Printable answer sheets, reviewed attendance, rubric import versus paid extraction, cited fact-checking, manual regions versus paid suggestions |
-| After grading, before score review | No grouping, free word-overlap grouping, or paid meaning-based grouping (embeddings) |
-| After score approval | Marked PDFs/scorebooks, statistics, paid AI feedback, Word/PPT, visual infographics, Moodle export, email and retention/archive |
-| After analysis approval | Text-only Office reports, new paid infographic backgrounds, or offline reuse of verified existing images; explain the teaching purpose |
+| Printable answer sheets | Before preparation: generate personalized sheets offline before scans, or skip printing. |
+| Reviewed attendance | Before preparation: prepare/review an attendance list, or explicitly use the full roster without attendance. Configured attendance still needs current approval. |
+| Cited rubric fact-checking | Before rubric approval: preview paid cited verification, or skip verification; human rubric review remains required. |
+| Answer grouping | Before score review: no grouping (skip), free word-overlap grouping, or paid meaning-based grouping (embeddings). |
+| Standard reports | After score approval: generate offline marked PDFs/scorebooks, or skip. |
+| Statistics and plots | After score approval: generate offline cohort/class/question statistics, or skip. |
+| AI feedback | After score approval: preview paid feedback/misconception analysis with separate human review, or skip. |
+| Word/PPT reports | Offer after score approval: generate offline teacher DOCX/class PPTX after analysis approval, or skip. |
+| Visual infographics | Offer after score approval; settle before Office generation: text-only (skip visuals), new paid backgrounds, or offline verified-image reuse. Explain the teaching purpose and analysis prerequisite. |
+| Moodle/LMS export | After score approval: prepare offline LMS PDFs/CSV/ZIP with the required source files, or skip. |
+| Email distribution | After score approval: prepare exact recipients/attachments for separate review and dispatch consent, or skip. |
+| Retention/archive/cleanup | At finish: keep outputs (skip cleanup), preview archive, or preview cleanup; backup checks and deletion consent remain separate. |
 
 Explain purpose, offline/paid status, prerequisites and what changes. Stop for
 unresolved choices; "next step", silence, a configuration default or an existing
-artifact is not a decline or consent. Free does not mean mandatory. Selecting
-analysis or Word/PPT does not select infographics; grouping never approves marks.
+artifact is not a decline or consent. Free execution still requires a decision.
+Selecting analysis or Word/PPT does not select infographics; grouping never approves marks.
 
 Use `workflow-plan` to obtain supported values. After the actual decision, use
 `record-choice --exam EXAM --option grouping --selection semantic
@@ -89,6 +160,9 @@ private run-bound `workflow-choices.json`, with history and reasons, as `undecid
 approval, optional-choice wizard or paid-consent record. Reuse explicit decisions
 on resume; do not infer historical choices from outputs or repeat settled questions.
 Later-stage choices must still wait for their prerequisites and separate gates.
+For attendance and any task without a supported option, record the actual decision
+in the existing private session/index; never invent `record-choice` values.
+Missing configuration means blocked, not skipped or automatically not applicable.
 
 ## Safety and cost governance
 
@@ -185,7 +259,8 @@ checkpoint filename or overwriting a run.
 ## Teacher stage flow
 
 1. Read [configuration](references/configuration.md). Reuse existing choices;
-   optional [answer sheets](references/answer-sheets.md) can run before scans.
+   obtain the required proceed-or-skip decision for
+   [answer sheets](references/answer-sheets.md), which can run before scans.
 2. Run offline `preflight --exam EXAM` before region preparation. It validates
    inputs, not scan orientation, page sequence, credentials, model access or approval.
    Do not add a separate heuristic scan check or automatically align, flip or
@@ -236,7 +311,7 @@ checkpoint filename or overwriting a run.
    - **Statistics (`analytics`)**: offline cohort/class/question workbooks/charts.
    - **AI analysis (`ai-analysis`)**: separately paid, reviewed feedback and
      misconceptions -> separate `approve-analysis`; then advanced teacher DOCX
-     and 16:9 PPTX. Ask whether optional paid infographics are wanted if unclear;
+     and 16:9 PPTX. Obtain the required infographic proceed-or-skip decision if unresolved;
      honor an already clear choice. `advanced-report` is offline by default,
      compatible with `--no-infographics`; paid images need explicit
      `--infographics --confirm-cost`, separate image settings as needed, and

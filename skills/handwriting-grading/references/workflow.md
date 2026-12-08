@@ -4,14 +4,33 @@ Inspect existing state first. Reuse VERIFIED settings and clear stage choices;
 ask only unresolved questions needed now. Configuration reuse is not paid consent.
 The engine uses `google-genai`; Google ADK is optional external integration only.
 
+## Required stages and add-on decisions
+
+Follow the [non-skippable core stages](../SKILL.md#non-skippable-core-stages):
+input validation, rubric approval, region approval, the metadata identity gate,
+grading, and human score review/approval. Reuse valid current evidence; do not
+offer skip for these stages. If a required action is declined, pause or stop.
+Configured attendance and selected paid/analysis/email/cleanup stages retain
+their applicable non-skippable approval and consent gates.
+
+Only selectable add-ons have required proceed-or-skip checkpoints. Show the
+complete [add-on checklist](../SKILL.md#required-task-checklist) on start/resume,
+then stop for each unresolved decision. Do not equate missing configuration, silence, defaults
+or an omitted planner question with a skip. Explain blocked dependencies, record
+each explicit answer and reuse it; valid existing outputs can be reused.
+Before reporting the workflow complete, core stages must be complete/current,
+never skipped; account for add-on decisions and pending work separately.
+
+## Supported stage flow
+
 Start with `workflow-plan --exam EXAM --json`, `capabilities --json` and the existing
 handler/help. Record explicit choices with `record-choice --confirm-choice`;
 reuse that run-bound history. Do not create replacement scripts, unsupported OCR
 stages or new frameworks during a skill test. Guidance fixes, bounded source
 development, paid execution and human approval require separate authorization.
 
-1. **Answer sheets:** optional offline generation before scans. Confirm identities
-   and pagination before printing; reuse the chosen roster/template/output.
+1. **Answer sheets:** ask proceed with offline generation before scans, or skip.
+   Confirm identities and pagination before printing; reuse the chosen roster/template/output.
    An explicit selection uses roster/template validation, not full scan preflight.
    Preserve partial or stale answer-sheet folders instead of overwriting them.
 2. **Preflight/attendance:** offline input validation before regions, without a
@@ -40,7 +59,7 @@ development, paid execution and human approval require separate authorization.
    see [grading recovery](grading.md#failure-recovery).
    Resume supported incomplete children with `resume-grading --run RUN`;
    `retry-grading` does not fill missing student/question pairs.
-6. **Optional grouping:** proactively ask no grouping, free lexical grouping or
+6. **Required grouping decision:** proactively ask no grouping, free lexical grouping or
    paid semantic embeddings before score review. Record the actual decision;
    the offline default is not a declined embedding choice.
    `cluster-answers` defaults offline/cached/local lexical.

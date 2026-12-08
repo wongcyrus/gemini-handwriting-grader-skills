@@ -7,6 +7,13 @@ are available in a released version. Use `grading.md`, `regions.md`,
 
 ## Decisions and prerequisites
 
+The skill's [core stages](../SKILL.md#non-skippable-core-stages) and applicable
+safety gates are non-skippable. Only selectable add-ons in the
+[decision checklist](../SKILL.md#required-task-checklist) have required proceed-or-skip
+checkpoints. Show both categories on start/resume; never offer skip for required
+work. Silence, defaults and missing configuration are not add-on skips.
+Declining a required action pauses/stops the workflow, not its safety gates.
+
 Before creating or modifying a run, inspect existing settings, stage choices
 and approval bindings. Reuse VERIFIED values, including the intended Google
 project/location/models; ask only unresolved decisions needed for the selected
@@ -61,7 +68,7 @@ The relevant references specify required arguments and error handling.
 | Resume interrupted grading | `grading/manifest.json` + `grading/results.json` with `completed: false`; `resume-grading --exam EXAM` | Supported incomplete runs only, without review workbook/approval. Preview, then new `--confirm-cost`; checkpointed work is retained but an in-flight call can repeat and be billed. |
 | Incomplete failed-batch recovery | `retry-failed-batches`, or offline `export-failed-review --output FRESH_DIR` | Retry requires preview hash `--checkpoint-sha256` and new cost consent; retains successful rows and incomplete state. Export makes no calls/imports/approval. |
 | Completed safety-block recovery | Completed original batch run; `bisect-failed-batch --question ID --max-requests N` | Actual Gemini safety-block classification only; revision-bound new consent. No policy bypass; blocked singletons remain unscored/manual. |
-| Optional grouping | Explicit no/free lexical/paid semantic choice; offline `cluster-answers`; paid `--preview-embedding [--model-config PATH]` | Proactively offer and record the choice before review; the lexical default is not a declined embedding choice. Native embeddings require explicit `vertex_ai.project_id`/`vertex_ai.location`. Paid `--confirm-cost --revision REVISION` binds review/grading state and selected model-config SHA-256; changes require new preview/consent. Existing clusters are not overwritten. |
+| Required grouping decision | Explicit no/free lexical/paid semantic choice; offline `cluster-answers`; paid `--preview-embedding [--model-config PATH]` | Proactively offer and record the choice before review; the lexical default is not a declined embedding choice. Native embeddings require explicit `vertex_ai.project_id`/`vertex_ai.location`. Paid `--confirm-cost --revision REVISION` binds review/grading state and selected model-config SHA-256; changes require new preview/consent. Existing clusters are not overwritten. |
 | Targeted regrading | Approved parent; optional separately approved replacement rubric; `regrade` | One question is rerun for every present student in an isolated child. Preview and obtain cost consent; all identities and scores need fresh review. Use `--run CHILD` for child review and subsequent stages. |
 | Identity and mark review | Completed run; `review-grading --exam EXAM`, or edit `grading/review.xlsx` | Compare every identity and answer with its crop or full page. Select distinct roster IDs and explicitly review each identity and mark. Correct answers and reasoning; failed, flagged or corrected answers require a manual mark. No saved edit is an approval. |
 | Optional discrepancy check | Completed run and review workbook; `check-grading-review --exam EXAM` | Read-only private diagnostics for identity and mark discrepancies. Use `--run CHILD` for a child. Exit 0 is not human approval; exit 1 indicates discrepancies or an input error. |
