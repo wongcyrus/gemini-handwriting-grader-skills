@@ -273,8 +273,9 @@ Create and inspect reports and offline statistics:
 ```
 
 Check `output/reports/` and `output/analytics/` under the example directory.
-The example has no pass thresholds, so pass statistics are blank. This test
-does not send email or run optional AI analysis.
+The example has no explicit pass thresholds, so overall/class pass statistics
+use the default >= 40% of approved total marks. Per-question pass statistics
+remain blank. This test does not send email or run optional AI analysis.
 
 ### Repeat or troubleshoot
 

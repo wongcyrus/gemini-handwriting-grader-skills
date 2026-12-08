@@ -179,9 +179,11 @@ Gemini CLI registration and testing.
 ## Rubric, grading and reports
 
 Configure all settings before starting: changing `exam.yaml` invalidates
-earlier approvals. Optional pass-only samples require both `reporting.pass_mark`
-and `reporting.passing_includes_equal`; leave both null to skip those samples.
-There is no assumed passing threshold.
+earlier approvals. The overall pass rule defaults to **>= 40% of approved total
+marks**, without rounding up. Leave `reporting.pass_mark` and
+`reporting.passing_includes_equal` absent/null to use it; set both to override
+with an absolute mark and equality policy. Available pass-only samples use this
+same rule.
 
 Import an XLSX with a `Marking Scheme` sheet and `question_number`,
 `question_text`, `marking_scheme`, `marks` columns:
@@ -370,8 +372,9 @@ invalidated if inputs later change. Do not distribute stale or partial output.
 statistics, question means and a score-distribution chart from approved marks.
 `analytics/question-boxplots-*.png` shows reviewed question-score distributions
 in groups of up to 20 questions, with 1.5-IQR whiskers and outlier points.
-Overall and per-question pass counts and rates are blank unless their
-respective thresholds and equality policies were explicitly configured.
+Overall/class pass counts and rates use the default >= 40% rule or the explicit
+exam policy. Per-question pass results remain blank unless their thresholds and
+equality policy were explicitly configured.
 Commands refuse to overwrite existing runs; preserve and inspect them before
 choosing how to restart. The implementation and SDK request shapes have been
 tested with synthetic data and a local fake service, not live Vertex inference.

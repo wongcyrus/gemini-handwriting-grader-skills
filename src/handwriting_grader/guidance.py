@@ -42,8 +42,15 @@ OPTIONS = {
     "email": ("distribution", ("yes", "no"), "Separate reviewed email preview and dispatch"),
     "retention": ("retention", ("keep", "archive", "clean"), "Keep outputs, archive, or separately confirmed cleanup"),
 }
-OPTIONS = {name: (stage, values + ("not-applicable",), purpose)
+REQUIRED_ROUTES = frozenset(("rubric", "layout"))
+OPTIONS = {name: (stage, values if name in REQUIRED_ROUTES else values + ("not-applicable",), purpose)
            for name, (stage, values, purpose) in OPTIONS.items()}
+DECISION_GROUPS = (
+    ("preparation", "Preparation extras", ("answer-sheets", "fact-check")),
+    ("review", "Review aids", ("grouping",)),
+    ("outputs", "Post-approval outputs", ("reports", "statistics", "ai-analysis", "office", "infographics", "moodle", "email")),
+    ("finish", "Retention at finish", ("retention",)),
+)
 START = "<!-- handwriting-grading:index:start -->"
 END = "<!-- handwriting-grading:index:end -->"
 LEGACY_START = "<!-- handwriting-grading:legacy:start -->"
@@ -87,6 +94,7 @@ def _json(path):
 
 
 def read_choices(root, config_path, run_id):
+    """Keep legacy route skips readable for repair, never as effective routes."""
     state = _json(root / "workflow-choices.json")
     if not state:
         return {"version": 1, "exam_path": str(Path(config_path).resolve()),
@@ -97,7 +105,8 @@ def read_choices(root, config_path, run_id):
         raise ValueError("Choice history belongs to a different exam/run or is invalid")
     for option, choice in state["choices"].items():
         if (option not in OPTIONS or not isinstance(choice, dict)
-                or choice.get("value") not in OPTIONS[option][1]
+                or (choice.get("value") not in OPTIONS[option][1]
+                    and not (option in REQUIRED_ROUTES and choice.get("value") == "not-applicable"))
                 or not isinstance(choice.get("reason"), str) or not choice["reason"].strip()
                 or choice.get("status") != _choice_status(choice["value"])):
             raise ValueError("Invalid explicit option choice")
@@ -117,6 +126,8 @@ def _lock(root):
 
 
 def record_choice(config, config_dir, config_path, option, selection, reason, *, run_id=None):
+    if option in REQUIRED_ROUTES and selection not in OPTIONS[option][1]:
+        raise ValueError("This mandatory stage cannot be skipped; choose a supported route or pause the workflow")
     if option not in OPTIONS or selection not in OPTIONS[option][1]:
         raise ValueError("Unsupported option or selection")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
@@ -190,6 +201,12 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
     root = _root(config, config_dir, config_path, run_id)
     base = run_directory(config, config_dir)
     state = read_choices(root, config_path, run_id)
+    legacy_routes = [name for name, choice in state["choices"].items()
+                     if name in REQUIRED_ROUTES and choice["value"] == "not-applicable"]
+    choice_warnings = [f"{name}: legacy not-applicable decision is not a valid route or approval; "
+                       "preserved in the ledger but ignored for planning" for name in legacy_routes]
+    state = {**state, "choices": {name: choice for name, choice in state["choices"].items()
+                                 if name not in legacy_routes}}
     errors, summary = check_exam(config, config_dir)
     attendance, _, attendance_error = _verify(approved_attendance, config, config_dir, config_path)
     rubric, _, rubric_error = _verify(read_approved_rubric, config, config_dir, config_path)
@@ -237,6 +254,10 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
         "analysis": [root / "ai-analysis" / "review.xlsx", root / "ai-analysis" / "approval.json"],
         "office": [root / "ai-analysis"],
     }
+    blocked_dependencies = {}
+    if not analysis and state["choices"].get("ai-analysis", {}).get("value") in ("no", "not-applicable"):
+        blocked_dependencies = {option: "AI analysis was declined and no current approved analysis is available"
+                                for option in ("office", "infographics")}
     stages, questions = [], []
     for name, title in STAGES:
         status, gate = statuses.get(name, ("optional", None))
@@ -246,15 +267,26 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
                 continue
             choice = state["choices"].get(option)
             branches[option] = choice or {"status": "undecided", "value": None}
+            if option in blocked_dependencies and (not choice or choice["status"] == "selected"):
+                branches[option] = {**branches[option], "status": "blocked", "reason": blocked_dependencies[option]}
             relevant = (name in ("preparation", "rubric") and not rubric
                         or name == "regions" and not regions
                         or name == "review" and graded and not reviewed
                         or name in ("reports", "analysis", "office", "distribution", "retention") and reviewed)
-            if not choice and relevant:
-                questions.append({"option": option, "purpose": purpose, "values": list(values)})
+            if not choice and relevant and option not in REQUIRED_ROUTES and option not in blocked_dependencies:
+                questions.append({"option": option, "purpose": purpose, "values": list(values),
+                                  "skippable": True})
         stages.append({"id": name, "label": title, "status": status, "gate": gate,
                        "required": name in ("preparation", "rubric", "regions", "grading", "review"),
+                       "skippable": name not in ("preparation", "rubric", "regions", "grading", "review"),
                        "choices": branches, "evidence": [str(path) for path in evidence.get(name, []) if path.exists()]})
+    decision_groups = [
+        {"id": name, "label": label, "questions": [q for q in questions if q["option"] in options],
+         "instruction": "Offer together once at this milestone, not as per-step skip prompts; "
+                        "record only explicit answers. Core stages and separate consent are not in this menu."}
+        for name, label, options in DECISION_GROUPS
+        if any(q["option"] in options for q in questions)
+    ]
     command = ["handwriting-grader"]
     suffix = ["--exam", str(Path(config_path).resolve())] + (["--run", run_id] if run_id else [])
     sheets_action = None
@@ -296,13 +328,13 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
             next_action = {"action": "Prepare a new attendance review; preserve earlier versions and approvals",
                            "command": command + ["prepare-attendance", "--exam", str(config_path)],
                            "reason": error or attendance_error}
-    elif questions:
-        next_action = {"action": "Ask explicit option choices", "questions": questions}
     elif rubric and state["choices"].get("fact-check", {}).get("value") == "yes" and not (base / "rubric" / "verification").exists():
         next_action = {"action": "Preview selected cited rubric fact-checking; separate pricing/data/cost consent required",
                        "command": command + ["verify-rubric", "--exam", str(config_path)]}
     elif not rubric:
         choice = state["choices"].get("rubric", {}).get("value")
+        if choice is None:
+            choice = "import" if Path(config["exam"]["marking_scheme"]).suffix.lower() == ".xlsx" else "extract"
         step = "approve-rubric" if (base / "rubric" / "rubric.xlsx").exists() else "import-rubric" if choice == "import" else "extract-rubric"
         if (step == "approve-rubric" and state["choices"].get("fact-check", {}).get("value") == "yes"
                 and not (base / "rubric" / "verification").exists()):
@@ -364,6 +396,9 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
                 actions.append({"action": "Office reports wait for completed, human-approved AI analysis; no report command is ready"})
             elif step == "advanced-report":
                 visual = choices.get("infographics", {}).get("value")
+                if visual is None:
+                    actions.append({"action": "Choose the presentation mode in the grouped output menu before generating Office reports"})
+                    continue
                 extra_flags = []
                 mode = []
                 if visual == "new":
@@ -392,6 +427,9 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
                             "command": command + ["clean"] + suffix})
         next_action = {"action": "Selected downstream actions; inspect existing artifacts before execution",
                        "available": actions, "email_retention": "Separate previews/review/confirmation remain required"}
+        if not actions and decision_groups:
+            next_action = {"action": "Offer one grouped add-on menu at the current milestone; core grading is complete",
+                           "decision_group": decision_groups[0]}
     from .cli import build_parser
     from .skill_guard import capabilities
     surface = capabilities(build_parser())
@@ -409,8 +447,11 @@ def workflow_plan(config, config_dir, config_path, *, run_id=None):
     annotate(next_action)
     return {"version": 1, "run_id": run_id, "exam_path": str(Path(config_path).resolve()),
             "output_dir": str(root), "stages": stages, "questions": questions,
+            "decision_groups": decision_groups, "choice_warnings": choice_warnings,
             "next_action": next_action, "artifacts": artifacts, "history": state["history"],
-            "options": {name: {"stage": stage, "values": list(values), "purpose": purpose}
+            "options": {name: {"stage": stage, "values": list(values), "purpose": purpose,
+                               "skippable": name not in REQUIRED_ROUTES,
+                               "kind": "required-route" if name in REQUIRED_ROUTES else "add-on"}
                         for name, (stage, values, purpose) in OPTIONS.items()},
             "input_errors": errors, "approval_or_cost_consent": False}
 
@@ -463,10 +504,13 @@ def build_index(config, config_dir, config_path, *, run_id=None):
                          f"{stage['status']}; {stage['gate'] or 'separate gates still apply'}", choices)) +
                         "<td>" + (links or "Pending") + "</td></tr>")
         body.append("</tbody></table><h2>Decisions and next step</h2><p>" + html.escape(plan["next_action"]["action"]) + "</p><ul>")
-        for question in plan["questions"]:
-            body.append("<li>" + html.escape(question["purpose"] + ". Choices: " + ", ".join(question["values"])) + "</li>")
+        for warning in plan["choice_warnings"]:
+            body.append("<li>" + html.escape(warning) + "</li>")
+        for group in plan["decision_groups"]:
+            body.append("<li>" + html.escape(group["label"] + ": " +
+                        "; ".join(q["purpose"] for q in group["questions"]) + ". " + group["instruction"]) + "</li>")
         body.extend(["</ul><details><summary>Supported commands and unresolved flags</summary><pre>",
-                     html.escape(json.dumps({"questions": plan["questions"], "next_action": plan["next_action"]}, indent=2)),
+                     html.escape(json.dumps({"decision_groups": plan["decision_groups"], "next_action": plan["next_action"]}, indent=2)),
                      "</pre></details><h2>Run history and costs</h2>",
                      "<p>Run: " + html.escape(run_id or "original") + ". Checked UTC: " + _clock() +
                      ". Unknown charges remain UNPRICED; local estimates are not Google billing.</p>",

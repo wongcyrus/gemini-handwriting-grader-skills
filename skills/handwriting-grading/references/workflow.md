@@ -13,11 +13,14 @@ offer skip for these stages. If a required action is declined, pause or stop.
 Configured attendance and selected paid/analysis/email/cleanup stages retain
 their applicable non-skippable approval and consent gates.
 
-Only selectable add-ons have required proceed-or-skip checkpoints. Show the
-complete [add-on checklist](../SKILL.md#required-task-checklist) on start/resume,
-then stop for each unresolved decision. Do not equate missing configuration, silence, defaults
-or an omitted planner question with a skip. Explain blocked dependencies, record
-each explicit answer and reuse it; valid existing outputs can be reused.
+Use grouped add-on menus from the [add-on checklist](../SKILL.md#required-task-checklist):
+preparation extras, review aids, post-approval outputs, and retention at finish.
+Offer each milestone menu once, not a skip question per step. Explain that an
+explicit multi-select submission declines unselected listed extras; silence,
+defaults, missing configuration or an omitted question do not. Record decisions
+once and reuse them. Unanswered extras do not block unrelated mandatory work.
+Explain blocked dependencies without a chain of downstream skip questions.
+Planner `decision_groups` guide menus; `next_action` preserves required progress.
 Before reporting the workflow complete, core stages must be complete/current,
 never skipped; account for add-on decisions and pending work separately.
 
@@ -29,7 +32,7 @@ reuse that run-bound history. Do not create replacement scripts, unsupported OCR
 stages or new frameworks during a skill test. Guidance fixes, bounded source
 development, paid execution and human approval require separate authorization.
 
-1. **Answer sheets:** ask proceed with offline generation before scans, or skip.
+1. **Answer sheets:** include offline generation in the preparation menu before scans.
    Confirm identities and pagination before printing; reuse the chosen roster/template/output.
    An explicit selection uses roster/template validation, not full scan preflight.
    Preserve partial or stale answer-sheet folders instead of overwriting them.
@@ -59,8 +62,8 @@ development, paid execution and human approval require separate authorization.
    see [grading recovery](grading.md#failure-recovery).
    Resume supported incomplete children with `resume-grading --run RUN`;
    `retry-grading` does not fill missing student/question pairs.
-6. **Required grouping decision:** proactively ask no grouping, free lexical grouping or
-   paid semantic embeddings before score review. Record the actual decision;
+6. **Review-aids menu:** proactively offer no grouping, free lexical grouping or
+   paid semantic embeddings before score review, unless already decided. Record the actual decision;
    the offline default is not a declined embedding choice.
    `cluster-answers` defaults offline/cached/local lexical.
    Paid embeddings: `--preview-embedding [--model-config PATH]`, then consented

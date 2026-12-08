@@ -3,6 +3,7 @@
 import math
 import re
 import unicodedata
+from decimal import Decimal
 
 from openpyxl import Workbook
 from PIL import Image, ImageDraw, ImageFont
@@ -155,7 +156,8 @@ def passing_policy(config, questions):
     threshold = reporting.get("pass_mark")
     inclusive = reporting.get("passing_includes_equal")
     if threshold is None and inclusive is None:
-        return None
+        maximum = sum(Decimal(str(question["marks"])) for question in questions)
+        return float(maximum * Decimal("0.4")), True
     if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
             or not math.isfinite(threshold) or not 0 <= threshold <= sum(q["marks"] for q in questions)
             or type(inclusive) is not bool):

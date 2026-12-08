@@ -9,8 +9,10 @@ are available in a released version. Use `grading.md`, `regions.md`,
 
 The skill's [core stages](../SKILL.md#non-skippable-core-stages) and applicable
 safety gates are non-skippable. Only selectable add-ons in the
-[decision checklist](../SKILL.md#required-task-checklist) have required proceed-or-skip
-checkpoints. Show both categories on start/resume; never offer skip for required
+[decision checklist](../SKILL.md#required-task-checklist) belong in grouped add-on menus
+at preparation, before review, after approval and finish, not skip prompts per
+step. Reuse submitted menu decisions; defer unanswered extras without blocking
+unrelated core work. Show both categories on start/resume; never offer skip for required
 work. Silence, defaults and missing configuration are not add-on skips.
 Declining a required action pauses/stops the workflow, not its safety gates.
 
@@ -30,8 +32,9 @@ The following are a stage-needed checklist, not a questionnaire to repeat:
    does not infer absences, extra pages or ordering.
 3. The source rubric and whether to import an existing structured XLSX or
    extract a DOCX with AI. Confirm the maximum marks and question labels.
-4. If pass-only reports or pass statistics are wanted, both the pass mark
-   and whether a score equal to it passes. No threshold is inferred.
+4. State the default overall pass rule: >= 40% of approved total marks, without
+   rounding up. Ask only for a requested override, setting both absolute pass
+   mark and equality policy before approvals. Per-question thresholds are opt-in.
 5. Only when needed: answer-sheet DOCX template; model configuration, Google
    Cloud project, location and authentication; or email recipients, sender
    and SMTP settings. Never put passwords in configuration files.
@@ -74,7 +77,7 @@ The relevant references specify required arguments and error handling.
 | Optional discrepancy check | Completed run and review workbook; `check-grading-review --exam EXAM` | Read-only private diagnostics for identity and mark discrepancies. Use `--run CHILD` for a child. Exit 0 is not human approval; exit 1 indicates discrepancies or an input error. |
 | Score approval | Browser approval after explicit confirmation, or `approve-grading --exam EXAM --confirm-reviewed` | Validates complete present roster and question coverage, flags, score ranges and corrections; writes a separate hash-bound approval. |
 | Basic reports | Current grading approval; `report --exam EXAM` | `reports/` contains score workbooks, individual and combined marked PDFs, available stratified samples and a completion manifest. Inspect scores and PDFs before sharing. Reviewed and raw answers/reasoning are kept separately. |
-| Offline analytics | Current grading approval; `analytics --exam EXAM` | `analytics/statistics.xlsx` with overall, class and question statistics and charts, plus question box-plot PNGs. Pass results remain blank without an explicit policy. |
+| Offline analytics | Current grading approval; `analytics --exam EXAM` | `analytics/statistics.xlsx` with overall, class and question statistics and charts, plus question box-plot PNGs. Overall/class pass results default to >= 40%; per-question pass results need explicit policies. |
 | Optional AI analysis | Current grading approval; `ai-analysis` with model target | `ai-analysis/review.xlsx` for student feedback, questions and class overview. Preview and obtain separate cost/data consent before `--confirm-cost`; review and correct every item. |
 | Analysis approval | Reviewed feedback; `approve-analysis --exam EXAM --confirm-reviewed` | Separate approval required before advanced reports or feedback in email. |
 | Advanced reports | Current analysis approval; `advanced-report --exam EXAM` | Offline teacher DOCX/PPTX by default; compatible `--no-infographics`. Offer text-only, new paid backgrounds or verified offline reuse. New images require `--infographics --confirm-cost`, source-bound teaching-content YAML, current image settings and fresh `--report-name`. Illustrated slides are full-bleed local visuals with editable YAML and full notes; originals/composites have separate provenance. |

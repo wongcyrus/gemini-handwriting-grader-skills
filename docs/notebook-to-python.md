@@ -26,7 +26,7 @@ For testing the skill and tools safely, see the [testing guide](testing-skills.m
 | Run Step 4 OCR, grading and moderation and use the generated question table. | `grade`, then `review-grading`, or review the XLSX directly. | A local browser has individual review, a per-question comparison table, bulk draft suggestions and temporary crop adjustment. Adjusted grading crops require a separately reviewed child-run proposal. |
 | Adjust similarity controls to recalculate marks across a question. | Preview per-answer or bulk suggestions with an explicit threshold and increment. | Suggestions ignore moderation. Bulk selection requires confirmation and saves unreviewed manual drafts; no mark is automatically approved. |
 | Run Step 5 checks and optionally cleanup/reset history. | Optional reviewed attendance and read-only `check-grading-review`, then `approve-grading`; edits and approvals remain separate. | Absences are explicit; failed/flagged grades and changed answers require manual marks. Automatic cleanup/reset is intentionally absent. |
-| Run Step 6.1 to create marked PDFs, workbooks, samples and backups. | `report` after score approval. | Outputs and formatting differ; no automatic archive or history cleanup. Pass-only samples require an explicit policy. |
+| Run Step 6.1 to create marked PDFs, workbooks, samples and backups. | `report` after score approval. | Outputs and formatting differ; no automatic archive or history cleanup. Pass-only samples use the default >= 40% rule or an explicit exam policy. |
 | Run Step 6.2 to create AI analysis, charts, Word and PowerPoint. | `analytics` for offline statistics; optional `ai-analysis`, `approve-analysis` and `advanced-report`. | AI feedback has separate review/consent gates. Workbook sheets, charts, document layout and slide notes are not exact replicas. |
 | Configure SMTP and call the Step 7 notebook. | Provide a private settings YAML and present-student `ID,EMAIL` CSV; `preview-email`, `approve-email`, then `send-email`. | Review exact messages and attachments; sending requires separate confirmation. An ambiguous delivery is not automatically retried. |
 | Reuse notebook ADK cache and logging settings. | Explicit per-agent Python caches, disabled by default. | Existing notebook cache format is not imported; not all original cache and logging options are implemented. |
@@ -74,9 +74,9 @@ Gather these from the teacher rather than guessing:
 3. Whether a DOCX answer-sheet template or an existing XLSX/DOCX rubric is
    available. An importable XLSX needs a `Marking Scheme` sheet with
    `question_number`, `question_text`, `marking_scheme`, `marks`.
-4. If pass-only samples or pass statistics are required, the absolute
-   `pass_mark` and whether equality passes. Both are required; neither is
-   inferred from the notebook. Set them before approving other stages.
+4. State the default overall pass rule: >= 40% of approved total marks, without
+   rounding up. For an override, set both absolute `pass_mark` and
+   `passing_includes_equal` before approvals. Per-question pass policies are opt-in.
 5. Only for a requested AI operation: model configuration, Google Cloud
    project, location, authentication, permission to transfer the specific
    data and approval of possible charges. For email: sender, SMTP settings,
@@ -114,6 +114,7 @@ layout:
   pages_per_student: 2
   same_layout_for_all: true
 reporting:
+  # Both null uses the default >= 40% overall pass rule.
   pass_mark: null
   passing_includes_equal: null
   advanced_analysis: false
@@ -300,8 +301,9 @@ After score approval:
 sheets; raw sheets retain original model output. Individual PDFs, `all.pdf`
 and available stratified samples are in `reports/`. With only two students,
 no three-stratum sample is generated. `analytics/statistics.xlsx` includes
-overall, class, question and distribution sheets. Overall and per-question
-pass counts are blank unless their respective policies are configured.
+overall, class, question and distribution sheets. Overall/class pass counts
+default to >= 40% of approved total marks; per-question pass counts remain blank
+unless their policies are configured.
 Inspect completion manifests and all outputs
 before sharing. `analytics/question-boxplots-*.png` shows reviewed question
 marks, up to 20 questions per image, using 1.5-IQR whiskers and outlier points.

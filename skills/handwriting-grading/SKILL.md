@@ -23,22 +23,29 @@ stages or applicable safety gates. Explain the required action or ask which
 supported route to use, such as rubric import versus extraction. If the user
 declines a required action or its cost, pause or stop; do not continue past it.
 
-For each unresolved add-on, use the available structured question tool:
-**"Proceed with [add-on] ([purpose]; offline/paid), or skip it?"**
-Wait for an explicit answer; do not preselect proceed or infer skip from silence,
-"next step", a default, an existing artifact or missing configuration.
-The planner's questions are readiness advice, not the complete task checklist;
-an omitted planner question does not waive this interaction requirement.
-On resume, an earlier add-on checkpoint without a recorded decision is still unresolved:
-offer it at the next safe boundary. For valid existing outputs, offer reuse as
-proceed; never rerun approved work just to fill the checklist.
+Use grouped add-on menus, not a skip question at every step. Announce and carry
+out required stages subject to their gates; ask a route question only when the
+supported route is genuinely unresolved, never whether to skip the stage.
+Offer extras together through the available structured question tool at four
+milestones: preparation (printing, attendance setup, fact-checking), before score
+review (grouping), after score approval (outputs), and finish (retention).
+Explain purpose, offline/paid status and prerequisites in the menu.
+Wait for an explicit menu response; do not preselect proceed or infer skip from
+silence, "next step", a default, an existing artifact or missing configuration.
+For multi-select menus, say "Select the extras you want; submitting declines the
+other listed extras." Only an explicit submission has that meaning.
+Reuse recorded decisions on resume; do not ask settled questions again or turn
+missed earlier extras into a mandatory catch-up questionnaire. Unresolved extras
+do not block unrelated core work or completion of a narrowly scoped request.
+For valid existing outputs, offer reuse; never rerun approved work for a checklist.
 
 Record each actual decision and reuse it on resume. A bulk "skip remaining tasks"
 applies only to listed selectable add-ons, never core stages or applicable gates.
-After listing exactly which add-ons it covers, record each explicit skip.
+After listing exactly which add-ons it covers, record the menu decisions once.
 Explain unmet prerequisites instead of silently dropping dependent tasks.
-Skipping AI feedback does not silently skip Word/PPT or infographics: explain
-the dependency and obtain a decision to skip those too or revisit AI feedback.
+If AI feedback is declined, mark dependent Word/PPT and infographics unavailable
+unless current approved analysis can be reused. Do not start a chain of extra
+skip questions or invent a teacher decision for blocked dependencies.
 Never skip required identity checks, human approvals or safety gates to continue.
 Selecting proceed is not paid consent, approval, email dispatch or deletion
 permission; all separate gates remain mandatory.
@@ -53,6 +60,11 @@ report only that stage complete; its prerequisites still cannot be bypassed.
 
 Reuse valid current evidence rather than repeating completed work; reuse is not
 skipping. These requirements apply to the requested stage and its dependencies.
+
+The overall pass rule defaults to **40% of the approved total marks, with equality
+passing (`>=`)**. State this default; do not make entering a threshold another
+mandatory question. An explicit exam pass policy overrides it; settle overrides
+before approvals. Per-question thresholds remain opt-in, not inferred.
 
 | Core stage | Required action |
 |---|---|
@@ -128,9 +140,9 @@ results or approval.
 These are selectable add-ons: offering each is mandatory, execution is not.
 The core stages and applicable gates above are not part of this skip menu.
 
-Assume the teacher does not know the available options. At start/resume, explain
-the required roadmap and task decisions. Ask unresolved choices through the
-available structured question tool, in plain language:
+Assume the teacher does not know the available options. Explain the required
+roadmap and offer the rows together in the milestone menus above, in plain
+language. This is a feature catalogue, not a questionnaire to repeat per step.
 
 | Selectable add-on | Required decision and checkpoint |
 |---|---|
@@ -147,9 +159,10 @@ available structured question tool, in plain language:
 | Email distribution | After score approval: prepare exact recipients/attachments for separate review and dispatch consent, or skip. |
 | Retention/archive/cleanup | At finish: keep outputs (skip cleanup), preview archive, or preview cleanup; backup checks and deletion consent remain separate. |
 
-Explain purpose, offline/paid status, prerequisites and what changes. Stop for
-unresolved choices; "next step", silence, a configuration default or an existing
-artifact is not a decline or consent. Free execution still requires a decision.
+Explain purpose, offline/paid status, prerequisites and what changes. Do not
+silently skip or enable extras; defer unanswered extras without blocking unrelated
+core work. "Next step", silence, a configuration default or an existing artifact
+is not a decline or consent. Free extras still require a menu decision.
 Selecting analysis or Word/PPT does not select infographics; grouping never approves marks.
 
 Use `workflow-plan` to obtain supported values. After the actual decision, use
@@ -259,8 +272,8 @@ checkpoint filename or overwriting a run.
 ## Teacher stage flow
 
 1. Read [configuration](references/configuration.md). Reuse existing choices;
-   obtain the required proceed-or-skip decision for
-   [answer sheets](references/answer-sheets.md), which can run before scans.
+   include [answer sheets](references/answer-sheets.md) in the preparation menu,
+   which can run before scans.
 2. Run offline `preflight --exam EXAM` before region preparation. It validates
    inputs, not scan orientation, page sequence, credentials, model access or approval.
    Do not add a separate heuristic scan check or automatically align, flip or
@@ -311,7 +324,7 @@ checkpoint filename or overwriting a run.
    - **Statistics (`analytics`)**: offline cohort/class/question workbooks/charts.
    - **AI analysis (`ai-analysis`)**: separately paid, reviewed feedback and
      misconceptions -> separate `approve-analysis`; then advanced teacher DOCX
-     and 16:9 PPTX. Obtain the required infographic proceed-or-skip decision if unresolved;
+     and 16:9 PPTX. Reuse the output-menu infographic selection; clarify missing settings only;
      honor an already clear choice. `advanced-report` is offline by default,
      compatible with `--no-infographics`; paid images need explicit
      `--infographics --confirm-cost`, separate image settings as needed, and

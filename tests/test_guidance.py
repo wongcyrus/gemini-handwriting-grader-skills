@@ -3,7 +3,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,6 +35,68 @@ class GuidanceTests(unittest.TestCase):
         self.assertFalse(plan["next_action"]["command_is_complete"])
         self.assertFalse(plan["approval_or_cost_consent"])
         self.assertEqual(before, {path: file_hash(path) for path in self.root.rglob("*") if path.is_file()})
+
+    def test_required_routes_reject_skip_choices_in_helper_and_cli_without_writes(self):
+        before = {path: file_hash(path) for path in self.root.rglob("*") if path.is_file()}
+        for option in ("rubric", "layout"):
+            for selection in ("not-applicable", "skip", "no", "none"):
+                with self.subTest(option=option, selection=selection):
+                    with self.assertRaisesRegex(ValueError, "mandatory stage cannot be skipped"):
+                        record_choice(*self.args, option, selection, "Try to bypass required work")
+                    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:
+                        result = main(["record-choice", "--exam", str(self.fixture.exam),
+                                       "--option", option, "--selection", selection,
+                                       "--reason", "Try to bypass required work", "--confirm-choice"])
+                    self.assertEqual(result, 1)
+                    self.assertIn("mandatory stage cannot be skipped", errors.getvalue())
+        self.assertEqual(before, {path: file_hash(path) for path in self.root.rglob("*") if path.is_file()})
+
+    def test_unanswered_extras_do_not_replace_required_rubric_regions_or_review(self):
+        with patch("handwriting_grader.rubric.read_approved_rubric", side_effect=ValueError("Not approved")):
+            plan = workflow_plan(*self.args)
+        self.assertEqual(plan["next_action"]["command"][1], "approve-rubric")
+        self.assertEqual(plan["decision_groups"][0]["id"], "preparation")
+        self.assertEqual({q["option"] for q in plan["questions"]}, {"answer-sheets", "fact-check"})
+        with patch("handwriting_grader.grading.approved_inputs", side_effect=ValueError("Not approved")):
+            plan = workflow_plan(*self.args)
+        self.assertEqual(plan["next_action"]["command"][1], "review-regions")
+        self.assertFalse(plan["stages"][2]["skippable"])
+        self.fixture.run_grading()
+        plan = workflow_plan(*self.args)
+        self.assertEqual(plan["next_action"]["command"][1], "review-grading")
+        self.assertEqual(plan["decision_groups"][0]["id"], "review")
+        self.assertFalse(plan["stages"][4]["skippable"])
+        self.assertFalse((self.root / "grading" / "approval.json").exists())
+        self.assertFalse((self.root / "workflow-choices.json").exists())
+
+    def test_configured_xlsx_route_is_inferred_without_paid_extraction_or_questionnaire(self):
+        (self.root / "rubric" / "rubric.xlsx").unlink()
+        plan = workflow_plan(*self.args)
+        self.assertEqual(plan["next_action"]["command"][1], "import-rubric")
+        self.assertNotIn("rubric", [q["option"] for q in plan["questions"]])
+        self.assertFalse(plan["options"]["rubric"]["skippable"])
+        self.assertFalse((self.root / "workflow-choices.json").exists())
+
+    def test_legacy_invalid_core_choice_is_ignored_and_repair_preserves_history(self):
+        record_choice(*self.args, "rubric", "import", "Explicit source selection")
+        ledger = self.root / "workflow-choices.json"
+        state = json.loads(ledger.read_text())
+        legacy = {**state["choices"]["rubric"], "value": "not-applicable", "status": "not applicable"}
+        state["choices"]["rubric"] = legacy
+        state["history"][0]["decision"] = legacy
+        ledger.write_text(json.dumps(state))
+        before = ledger.read_bytes()
+        with patch("handwriting_grader.rubric.read_approved_rubric", side_effect=ValueError("Not approved")):
+            plan = workflow_plan(*self.args)
+        self.assertEqual(plan["next_action"]["command"][1], "approve-rubric")
+        self.assertEqual(plan["stages"][1]["choices"]["rubric"]["status"], "undecided")
+        self.assertIn("ignored for planning", plan["choice_warnings"][0])
+        self.assertEqual(ledger.read_bytes(), before)
+        repaired = record_choice(*self.args, "rubric", "import", "Corrected mandatory route")
+        self.assertEqual(repaired["history"][:-1], state["history"])
+        self.assertEqual(repaired["history"][-1]["previous"], legacy)
+        self.assertEqual(repaired["choices"]["rubric"]["value"], "import")
+        self.assertEqual(workflow_plan(*self.args)["choice_warnings"], [])
 
     def test_selected_answer_sheets_precede_scan_preflight_and_unrelated_choices(self):
         from test_answer_sheets import AnswerSheetTests
@@ -127,6 +189,42 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("infographics", [question["option"] for question in plan["questions"]])
         self.assertIn("grouping", plan["stages"][4]["choices"])
         self.assertEqual(plan["stages"][4]["choices"]["grouping"]["status"], "undecided")
+
+    def test_output_choices_are_grouped_and_saved_menu_is_not_asked_again(self):
+        grading = self.fixture.run_grading()
+        self.fixture.fill_review(grading / "review.xlsx")
+        test_grading.approve_grading(*self.args)
+        plan = workflow_plan(*self.args)
+        group = plan["next_action"]["decision_group"]
+        self.assertEqual(group["id"], "outputs")
+        self.assertEqual({q["option"] for q in group["questions"]},
+                         {"reports", "statistics", "ai-analysis", "office", "infographics", "moodle", "email"})
+        self.assertNotIn("grouping", [q["option"] for q in plan["questions"]])
+        approval_hash = file_hash(grading / "approval.json")
+        for question in group["questions"]:
+            value = "none" if question["option"] == "infographics" else "no"
+            record_choice(*self.args, question["option"], value, "Teacher submitted menu with no extras selected")
+        resumed = workflow_plan(*self.args)
+        self.assertEqual([g["id"] for g in resumed["decision_groups"]], ["finish"])
+        self.assertEqual(resumed["next_action"]["decision_group"]["id"], "finish")
+        record_choice(*self.args, "retention", "keep", "Teacher chose to keep outputs")
+        self.assertEqual(workflow_plan(*self.args)["decision_groups"], [])
+        self.assertEqual(file_hash(grading / "approval.json"), approval_hash)
+        self.assertFalse((self.root / "reports").exists())
+
+    def test_declined_analysis_blocks_dependencies_without_more_skip_questions(self):
+        grading = self.fixture.run_grading()
+        self.fixture.fill_review(grading / "review.xlsx")
+        test_grading.approve_grading(*self.args)
+        record_choice(*self.args, "ai-analysis", "no", "Teacher declined analysis in the output menu")
+        record_choice(*self.args, "reports", "yes", "Teacher selected marked reports only")
+        plan = workflow_plan(*self.args)
+        self.assertTrue(any(action.get("command", ["", ""])[1] == "report"
+                            for action in plan["next_action"]["available"]))
+        self.assertFalse({"office", "infographics"} & {q["option"] for q in plan["questions"]})
+        self.assertEqual(plan["stages"][7]["choices"]["office"]["status"], "blocked")
+        self.assertIn("no current approved analysis", plan["stages"][7]["choices"]["office"]["reason"])
+        self.assertNotIn("office", json.loads((self.root / "workflow-choices.json").read_text())["choices"])
 
     def test_stale_sources_do_not_erase_explicit_choices(self):
         record_choice(*self.args, "layout", "paid", "Teacher selected layout suggestions")
@@ -247,6 +345,10 @@ class GuidanceTests(unittest.TestCase):
     def test_visual_mode_is_not_silently_replaced_with_text_only_reports(self):
         self.fixture.prepare_image_analysis()
         from handwriting_grader.guidance import OPTIONS
+        record_choice(*self.args, "office", "yes", "Teacher selected Office reports")
+        pending = workflow_plan(*self.args)["next_action"]["available"]
+        self.assertFalse(any(action.get("command", ["", ""])[1] == "advanced-report" for action in pending))
+        self.assertTrue(any("grouped output menu" in action["action"] for action in pending))
         selections = {"reports": "no", "statistics": "no", "ai-analysis": "yes", "office": "yes",
                       "infographics": "new", "moodle": "no", "email": "no", "retention": "keep"}
         for option, value in selections.items():

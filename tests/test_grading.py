@@ -1138,10 +1138,13 @@ class GradingTests(unittest.TestCase):
             self.assertEqual(distribution[6][1], 1)
             self.assertEqual(distribution[10][1], 1)
             self.assertEqual(overall[6], 2)
-            self.assertIsNone(overall[9])
+            self.assertEqual(overall[7:], (0.8, True, 2, 100))
             question = list(book["Questions"].values)[1]
             self.assertEqual((question[0], question[2], question[7], question[8]), ("Q1", 1.5, 2, 75))
-            self.assertEqual(list(book["Classes"].values)[1][:3], ("A", 2, 1.5))
+            self.assertEqual(question[9:], (None, None, None, None))
+            cohort = list(book["Classes"].values)[1]
+            self.assertEqual(cohort[:3], ("A", 2, 1.5))
+            self.assertEqual(cohort[7:], (2, 100))
         finally:
             book.close()
         book = load_workbook(output / "statistics.xlsx")
@@ -1247,17 +1250,31 @@ class GradingTests(unittest.TestCase):
                         provider_factory=FakeAnalyst)
         self.assertEqual(len(FakeAnalyst.calls), calls)
 
+    def test_default_pass_policy_is_40_percent_inclusive_without_rounding_up(self):
+        for maxima, threshold in (([10], 4), ([3], 1.2), ([2.5, 2.5], 2), ([0.1, 0.2], 0.12)):
+            questions = [{"marks": marks} for marks in maxima]
+            for config in ({}, {"reporting": {}}, {"reporting": None},
+                           {"reporting": {"pass_mark": None, "passing_includes_equal": None}}):
+                with self.subTest(maxima=maxima, config=config):
+                    policy = passing_policy(config, questions)
+                    self.assertEqual(policy, (threshold, True))
+                    rows = [{"total": threshold - 0.001}, {"total": threshold}, {"total": threshold + 0.001}]
+                    self.assertEqual(passing_rows(rows, *policy), rows[1:])
+
     def test_sampling_and_explicit_passing_policy(self):
         rows = [{"script_index": i, "total": i} for i in range(10)]
         selected = sample_rows(rows, 3)
         self.assertEqual([row["total"] for row in selected], [9, 8, 7, 6, 5, 4, 2, 1, 0])
         self.assertEqual(sample_rows(rows[:2], 3), [])
         questions = [{"marks": 10}]
-        self.assertIsNone(passing_policy({}, questions))
+        self.assertEqual(passing_policy({}, questions), (4, True))
         self.assertEqual(passing_policy({"reporting": {"pass_mark": 5, "passing_includes_equal": True}}, questions),
                          (5, True))
         self.assertEqual([row["total"] for row in passing_rows(rows, 5, True)], [5, 6, 7, 8, 9])
         self.assertEqual([row["total"] for row in passing_rows(rows, 5, False)], [6, 7, 8, 9])
+        custom = passing_policy({"reporting": {"pass_mark": 5, "passing_includes_equal": False}}, questions)
+        self.assertEqual(custom, (5, False))
+        self.assertEqual([row["total"] for row in passing_rows(rows, *custom)], [6, 7, 8, 9])
         with self.assertRaisesRegex(ValueError, "pass_mark"):
             passing_policy({"reporting": {"pass_mark": 5}}, questions)
 

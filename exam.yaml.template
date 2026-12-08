@@ -13,6 +13,7 @@ layout:
   same_layout_for_all: null
 
 reporting:
+  # Both null: pass at >= 40% of approved total marks; set both to override.
   pass_mark: null
   passing_includes_equal: null
   question_pass_marks: null

@@ -33,7 +33,7 @@ A pure-Python offline computation engine (`analytics.py`) that makes zero networ
 ### 2.1 Statistical Calculations (`statistics.xlsx`)
 - Mean, Median, Standard Deviation, Interquartile Range (IQR), Minimum, and Maximum scores.
 - Per-question facility index (difficulty level) and discrimination index.
-- Pass rates and counts based on explicit `reporting.pass_mark` policy.
+- Overall/class pass rates and counts default to >= 40% of approved total marks. Explicit `reporting.pass_mark` and `reporting.passing_includes_equal` override the default together; per-question pass policies remain opt-in.
 
 ### 2.2 Question Box Plots (`question-boxplots-*.png`)
 - Generates publication-ready box plots using Matplotlib.

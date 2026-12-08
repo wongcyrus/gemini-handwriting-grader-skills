@@ -106,10 +106,11 @@
      failed crops using exponential backoff, runs moderation for affected questions once
      all student marks are present, and refreshes `grading/review.xlsx` while preserving
      any existing manual reviews.
-3b. **Required grouping decision before review**:
-    This is a required proceed-or-skip checkpoint: ask no grouping (skip), free
-    word-overlap grouping, or paid meaning-based grouping (embeddings), and wait
-    for an explicit answer. A default is not the teacher's decision.
+3b. **Review-aids menu before review**:
+    Use grouped add-on menus, not per-step skip prompts. Offer no grouping, free
+    word-overlap grouping, or paid meaning-based grouping (embeddings) once,
+    reusing any recorded choice. A default is not the teacher's decision;
+    unanswered extras do not waive or block mandatory human score review.
     `cluster-answers --exam /path/to/exam.yaml [--threshold 0.82]` and
     `review-grading` default offline with cached/local lexical grouping, not eager
     embedding calls. Local "Word Overlap (Local)" remains available with zero
@@ -211,9 +212,9 @@
    Exit status 1 means discrepancies or an input error; status 0 does not
    mean the teacher has reviewed or approved the work.
 5. After explicit approval in the editor or via `approve-grading --exam
-   /path/to/exam.yaml --confirm-reviewed`, obtain required proceed-or-skip
-   decisions for marked reports, statistics, AI feedback, Word/PPT, visual
-   infographics, Moodle/LMS export, email and retention. If marked reports were
+   /path/to/exam.yaml --confirm-reviewed`, offer one multi-select output menu:
+   marked reports, statistics, AI feedback, Word/PPT, visual infographics,
+   Moodle/LMS export and email. Offer retention at finish. If marked reports were
    selected, run `report --exam /path/to/exam.yaml`. Inspect the
    workbooks and scored PDFs before sharing. The score workbook maps reviewed
    students to numbered PDFs; samples use ranked score strata. `Answers` and
@@ -222,14 +223,15 @@
    /path/to/exam.yaml`. It requires current approved scores and writes
    `analytics/statistics.xlsx` and question box-plot PNGs from reviewed marks;
    it makes no AI calls. Box plots use 1.5-IQR whiskers and show outliers,
-   with at most 20 questions per image. Pass counts and rates are blank unless
-   the corresponding overall or per-question pass settings were explicitly
-   configured. Per-question thresholds and equality behavior must be set
+   with at most 20 questions per image. Overall/class pass counts and rates
+   default to >= 40% of approved total marks; explicit exam policies override
+   that default. Per-question pass results remain blank without a policy.
+   Per-question thresholds and equality behavior must be set
    before approvals; see configuration.md.
-7. Obtain separate required proceed-or-skip decisions for **Gemini AI Qualitative
-   Analysis**, **Word/PPT** and **visual infographics**, alongside reports,
-   statistics, LMS export, email and retention. Record explicit skips; do not
-   treat selecting analysis as selecting the downstream reports.
+7. Reuse the output-menu decisions for **Gemini AI Qualitative Analysis**,
+   **Word/PPT** and **visual infographics**; do not ask each again.
+   If analysis is declined, explain unavailable dependent reports without
+   collecting more skip answers. Selecting analysis does not select reports.
    If AI analysis was selected, preview `ai-analysis --exam /path/to/exam.yaml
    --model-config /path/to/config.yaml --project PROJECT_ID --location
    LOCATION`. This sends student answers and costs money. After explicit

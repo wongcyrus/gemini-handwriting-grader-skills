@@ -20,7 +20,7 @@ branches at their checkpoints; an unset configuration is not a declined choice.
 | `exam.output_dir` | Select a separate location; inspect any existing outputs before writing. |
 | `layout.pages_per_student` | User confirms a positive integer; preflight compares it with the PDF and present-student counts. |
 | `layout.same_layout_for_all` | User explicitly confirms the current shared-layout assumption. Unsupported otherwise. |
-| `reporting.pass_mark`, `reporting.passing_includes_equal` | Both needed when pass-only samples/statistics are requested; settle before approvals. Never infer a threshold or comparison. |
+| `reporting.pass_mark`, `reporting.passing_includes_equal` | Both absent/null defaults to passing at >= 40% of approved total marks, without rounding up. To override, set both an absolute mark and equality policy before approvals. |
 | `reporting.question_pass_marks`, `reporting.question_passing_includes_equal` | Optional per-question thresholds and explicit equality policy. Ask only if needed, supply both, and settle before approvals; unset questions have blank pass statistics. |
 | `reporting.advanced_analysis` | Not used as an automatic trigger; run AI analysis explicitly after consent. |
 | `email.enabled` | Not an automatic send trigger; distribution requires separate settings and explicit approval. |
