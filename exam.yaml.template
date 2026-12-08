@@ -5,6 +5,7 @@ exam:
   attendance: null
   answer_sheet_template: null
   scanned_pdf: null
+  question_paper: null
   marking_scheme: null
   output_dir: null
 

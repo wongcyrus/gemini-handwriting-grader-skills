@@ -284,9 +284,12 @@ checkpoint filename or overwriting a run.
    with the teacher. Readable IDs do not verify other pages.
    No mandatory paid printed-marker stage is required. If attendance is configured,
    follow [attendance](references/attendance.md) and obtain its separate approval.
-3. Import an XLSX rubric or preview/consent to DOCX extraction. The teacher compares
-   every question, marking criterion and maximum to the source, then explicitly
-   approves. Rubric approval precedes region suggestions.
+3. Import an XLSX rubric or preview/consent to DOCX extraction. Before DOCX
+   extraction, check whether questions and solutions are in one combined DOCX
+   (`exam.marking_scheme`) or two separate DOCXs (`exam.question_paper` +
+   `exam.marking_scheme`), and configure `exam.question_paper` when separate.
+   The teacher compares every question, marking criterion and maximum to the
+   source, then explicitly approves. Rubric approval precedes region suggestions.
 4. Follow [regions](references/regions.md): render pages offline, recommend Gemini
    AI proposals with a separate cost preview, and offer an explicit offline manual
    drawing fallback/choice. Review all metadata/question boxes and every page,

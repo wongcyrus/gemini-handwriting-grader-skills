@@ -16,7 +16,8 @@ branches at their checkpoints; an unset configuration is not a declined choice.
 | `exam.attendance` | Optional reviewed `ID,STATUS` CSV; see attendance.md. Without it every roster entry is expected to have a complete script. |
 | `exam.answer_sheet_template` | DOCX template for optional personalized answer sheets, usable before scans exist. |
 | `exam.scanned_pdf` | Select the combined scan; verify its page count and human-confirmed ordering. |
-| `exam.marking_scheme` | Select the source file; current preflight checks existence only. |
+| `exam.question_paper` | Optional DOCX question paper when questions and marking criteria/answers are in two separate files; leave `null` when `exam.marking_scheme` already contains both. |
+| `exam.marking_scheme` | Select the source file (`.xlsx` for offline import, or `.docx` for AI extraction); current preflight checks existence only. |
 | `exam.output_dir` | Select a separate location; inspect any existing outputs before writing. |
 | `layout.pages_per_student` | User confirms a positive integer; preflight compares it with the PDF and present-student counts. |
 | `layout.same_layout_for_all` | User explicitly confirms the current shared-layout assumption. Unsupported otherwise. |

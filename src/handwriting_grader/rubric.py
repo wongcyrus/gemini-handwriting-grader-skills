@@ -33,14 +33,18 @@ class ExtractedRubric(BaseModel):
     questions: list[RubricQuestion]
 
 
-PROMPT = """Extract the marking scheme from the document. Return every gradable
-question or sub-question as its own separate entry with its exact label,
-question text/context, marking criteria, and individual available marks.
-Whenever a numbered question contains separately marked sub-parts, sub-items,
-or fill-in-the-blank items (each having its own answer space or mark allocation),
-split each sub-part into its own entry using its combined label rather than
-collapsing multiple sub-parts into one parent entry. Include any general grading
-guidance separately. Do not invent missing information."""
+PROMPT = """Extract the marking scheme from the provided document(s). When both a
+Question Paper and a Marking Scheme / Solution are provided, merge them by
+question or sub-question: extract the full question text and context from the
+Question Paper and the marking criteria and available marks from the Marking
+Scheme / Solution. Return every gradable question or sub-question as its own
+separate entry with its exact label, question text/context, marking criteria,
+and individual available marks. Whenever a numbered question contains separately
+marked sub-parts, sub-items, or fill-in-the-blank items (each having its own
+answer space or mark allocation), split each sub-part into its own entry using
+its combined label rather than collapsing multiple sub-parts into one parent
+entry. Include any general grading guidance separately. Do not invent missing
+information."""
 
 REQUIRED_COLUMNS = ("question_number", "question_text", "marking_scheme", "marks")
 
@@ -199,6 +203,10 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
     source = resolve_path(config_dir, config["exam"]["marking_scheme"])
     if source.suffix.lower() != ".docx":
         raise ValueError("AI extraction requires a DOCX marking scheme")
+    qp_setting = config["exam"].get("question_paper")
+    qp_source = resolve_path(config_dir, qp_setting) if qp_setting else None
+    if qp_source is not None and qp_source.suffix.lower() != ".docx":
+        raise ValueError("AI extraction requires a DOCX question paper")
     if rubric_root(config, config_dir).exists():
         raise ValueError("A rubric run already exists; choose a different output directory")
     model_path = Path(model_config_path).expanduser().resolve()
@@ -207,7 +215,14 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
     if file_hash(model_path) != model_hash:
         raise ValueError("Model configuration changed while loading")
     source_hash = file_hash(source)
+    qp_hash = file_hash(qp_source) if qp_source is not None else None
     content = docx_to_markdown(source)
+    qp_content = docx_to_markdown(qp_source) if qp_source is not None else None
+    prompt_content = (
+        f"## Question Paper\n\n{qp_content}\n\n---\n\n## Marking Scheme / Solution\n\n{content}"
+        if qp_content is not None else content
+    )
+    cache_key = {"content": content} if qp_content is None else {"content": content, "question_paper": qp_content}
     cache_root = resolve_path(config_dir, config["exam"]["output_dir"]) / "model-cache" / "rubric"
     agents = [name for name in enabled_agents(model_path) if name == "marking_scheme"]
     cache = CachedGrader(None, cache_directory(model_path, cache_root) if agents else cache_root / "cache", agents,
@@ -235,7 +250,7 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
                 rubric_config["thinking_config"] = think_cfg
             response = client.models.generate_content(
                 model=model,
-                contents=[PROMPT, content],
+                contents=[PROMPT, prompt_content],
                 config=types.GenerateContentConfig(**rubric_config),
             )
             tracker = get_active_tracker()
@@ -262,7 +277,7 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
             return extracted.model_dump()
 
         extracted = ExtractedRubric.model_validate(cache.call(
-            "marking_scheme", {"content": content}, compute, validate))
+            "marking_scheme", cache_key, compute, validate))
     questions = [question.model_dump() for question in extracted.questions]
     validate_questions(questions)
     if extracted.general_grading_guide.strip():
@@ -271,12 +286,14 @@ def extract_rubric(config, config_dir, config_path, model_config_path, project, 
                 "\n\n---\n\n**General Grading Guide:**\n" + extracted.general_grading_guide.strip()
             )
     verify_exam_config(config, config_path)
-    if file_hash(source) != source_hash or file_hash(model_path) != model_hash:
+    if (file_hash(source) != source_hash or file_hash(model_path) != model_hash
+            or (qp_source is not None and file_hash(qp_source) != qp_hash)):
         raise ValueError("Source or model configuration changed during extraction")
     root = reserve_rubric(config, config_dir)
     write_rubric(root / "rubric.xlsx", questions)
     atomic_json(root / "manifest.json", {
         "version": 1, "exam_config_sha256": config_hash(config), "source_sha256": source_hash,
+        "question_paper_sha256": qp_hash,
         "origin": "vertex", "model_config_sha256": model_hash,
         "project": project, "location": location, "model": model,
     })
@@ -289,8 +306,11 @@ def verify_rubric_source(config, config_dir, config_path):
     with (root / "manifest.json").open(encoding="utf-8") as file:
         manifest = json.load(file)
     source = resolve_path(config_dir, config["exam"]["marking_scheme"])
+    qp_setting = config["exam"].get("question_paper")
+    qp_hash = file_hash(resolve_path(config_dir, qp_setting)) if qp_setting else None
     if (manifest.get("version") != 1 or manifest.get("exam_config_sha256") != config_hash(config)
-            or manifest.get("source_sha256") != file_hash(source)):
+            or manifest.get("source_sha256") != file_hash(source)
+            or manifest.get("question_paper_sha256") != qp_hash):
         raise ValueError("Exam configuration or source marking scheme changed")
     return root, manifest
 

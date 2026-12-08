@@ -57,6 +57,12 @@ def check_exam(config, config_dir):
             paths[key] = (config_dir / path).resolve()
             if key != "output_dir" and not paths[key].is_file():
                 errors.append(f"{key} is not a readable file")
+    if exam.get("question_paper") is not None:
+        qp_val = required_text(exam, "question_paper")
+        if qp_val:
+            paths["question_paper"] = (config_dir / Path(qp_val).expanduser()).resolve()
+            if not paths["question_paper"].is_file():
+                errors.append("question_paper is not a readable file")
     output = paths.get("output_dir")
     if output and output.exists() and not output.is_dir():
         errors.append("output_dir exists but is not a directory")
@@ -150,14 +156,25 @@ def check_rubric_inputs(config, config_dir):
             errors.append(f"{key} must be provided")
         elif key != "name":
             paths[key] = (config_dir / Path(value.strip()).expanduser()).resolve()
+    if exam.get("question_paper") is not None:
+        qp_val = exam.get("question_paper")
+        if not isinstance(qp_val, str) or not qp_val.strip():
+            errors.append("question_paper must be a non-empty path when set")
+        else:
+            paths["question_paper"] = (config_dir / Path(qp_val.strip()).expanduser()).resolve()
     source = paths.get("marking_scheme")
+    qp_source = paths.get("question_paper")
     output = paths.get("output_dir")
     if source and not source.is_file():
         errors.append("marking_scheme is not a readable file")
+    if qp_source and not qp_source.is_file():
+        errors.append("question_paper is not a readable file")
     if output and output.exists() and not output.is_dir():
         errors.append("output_dir exists but is not a directory")
-    if source and output and (source == output or output in source.parents):
-        errors.append("output_dir contains the marking scheme; choose a separate output directory")
+    if output and any(
+        p and (p == output or output in p.parents) for p in (source, qp_source)
+    ):
+        errors.append("output_dir contains a rubric source file; choose a separate output directory")
     return errors, paths
 
 
@@ -507,13 +524,16 @@ def main(argv=None):
             model = load_model_settings(args.model_config, "marking_scheme")
             if summary["marking_scheme"].suffix.lower() != ".docx":
                 raise ValueError("AI extraction requires a DOCX marking scheme")
+            if summary.get("question_paper") and summary["question_paper"].suffix.lower() != ".docx":
+                raise ValueError("AI extraction requires a DOCX question paper")
             if rubric_root(config, path.parent).exists():
                 raise ValueError("A rubric run already exists; choose a different output directory")
         except (OSError, ValueError, yaml.YAMLError) as exc:
             print(f"Cannot prepare rubric extraction: {exc}", file=sys.stderr)
             return 1
+        what = "question paper and marking scheme" if summary.get("question_paper") else "marking scheme"
         print(f"Vertex target: project={args.project}, location={args.location}, model={model}. "
-              "This sends the marking scheme and can incur charges.")
+              f"This sends the {what} and can incur charges.")
         if not args.confirm_cost:
             print("No request sent. Obtain user approval and rerun with --confirm-cost.", file=sys.stderr)
             return 1

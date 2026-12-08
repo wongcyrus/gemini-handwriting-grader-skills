@@ -74,7 +74,7 @@ def _root(config, config_dir, config_path, run_id):
     base = run_directory(config, config_dir)
     root = run_directory(config, config_dir, run_id)
     inputs = [Path(config_path).resolve()]
-    for key in ("roster", "scanned_pdf", "marking_scheme", "answer_sheet_template"):
+    for key in ("roster", "scanned_pdf", "question_paper", "marking_scheme", "answer_sheet_template"):
         if config["exam"].get(key):
             inputs.append((Path(config_dir) / config["exam"][key]).expanduser().resolve())
     if any(path == base or base in path.parents for path in inputs):

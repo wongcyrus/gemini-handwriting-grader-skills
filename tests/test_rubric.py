@@ -309,6 +309,67 @@ class RubricTests(unittest.TestCase):
         self.assertTrue((self.root / "output" / "grading" / "telemetry" / "gemini_usage.jsonl").exists())
         self.assertFalse((self.root / "output" / "rubric").exists())
 
+    def test_two_file_extraction_merges_question_paper_and_binds_hash(self):
+        qp = Document()
+        qp.add_paragraph("Q1: What triggers a Lambda function?")
+        qp.save(self.root / "paper.docx")
+        sol = Document()
+        sol.add_paragraph("Q1: invocation (1 mark)")
+        sol.save(self.root / "solution.docx")
+        self.config["exam"]["question_paper"] = "paper.docx"
+        self.config["exam"]["marking_scheme"] = "solution.docx"
+        self.exam.write_text(yaml.safe_dump(self.config))
+        model = self.root / "config.yaml"
+        model.write_text(yaml.safe_dump({
+            "vertex_ai": {"use_vertexai": True}, "models": {"marking_scheme": "gemini-3.8-flash"},
+        }))
+        arguments = [
+            "extract-rubric", "--exam", str(self.exam), "--model-config", str(model),
+            "--project", "test-project", "--location", "global", "--confirm-cost",
+        ]
+        with patch("handwriting_grader.rubric.genai.Client") as constructor:
+            client = constructor.return_value.__enter__.return_value
+            client.models.generate_content.return_value = SimpleNamespace(parsed={
+                "questions": [self.questions[0]], "general_grading_guide": "",
+            })
+            self.assertEqual(main(arguments), 0)
+            sent_text = client.models.generate_content.call_args.kwargs["contents"][1]
+            self.assertIn("## Question Paper", sent_text)
+            self.assertIn("What triggers a Lambda function?", sent_text)
+            self.assertIn("## Marking Scheme / Solution", sent_text)
+            self.assertIn("invocation (1 mark)", sent_text)
+        manifest = json.loads((self.root / "output" / "rubric" / "manifest.json").read_text())
+        self.assertEqual(manifest["question_paper_sha256"], file_hash(self.root / "paper.docx"))
+        self.assertEqual(main(["approve-rubric", "--exam", str(self.exam), "--confirm-reviewed"]), 0)
+        qp2 = Document()
+        qp2.add_paragraph("Q1: Edited question")
+        qp2.save(self.root / "paper.docx")
+        with self.assertRaisesRegex(ValueError, "source marking scheme changed"):
+            read_approved_rubric(self.config, self.root, self.exam)
+
+    def test_missing_or_non_docx_question_paper_blocks_extraction(self):
+        sol = Document()
+        sol.add_paragraph("Q1: invocation (1 mark)")
+        sol.save(self.root / "solution.docx")
+        self.config["exam"]["question_paper"] = "missing.docx"
+        self.config["exam"]["marking_scheme"] = "solution.docx"
+        self.exam.write_text(yaml.safe_dump(self.config))
+        model = self.root / "config.yaml"
+        model.write_text(yaml.safe_dump({
+            "vertex_ai": {"use_vertexai": True}, "models": {"marking_scheme": "gemini-3.8-flash"},
+        }))
+        self.assertEqual(main([
+            "extract-rubric", "--exam", str(self.exam), "--model-config", str(model),
+            "--project", "test-project", "--location", "global",
+        ]), 1)
+        (self.root / "paper.txt").write_text("not docx")
+        self.config["exam"]["question_paper"] = "paper.txt"
+        self.exam.write_text(yaml.safe_dump(self.config))
+        self.assertEqual(main([
+            "extract-rubric", "--exam", str(self.exam), "--model-config", str(model),
+            "--project", "test-project", "--location", "global",
+        ]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
