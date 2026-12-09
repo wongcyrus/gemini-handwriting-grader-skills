@@ -339,7 +339,7 @@ checkpoint filename or overwriting a run.
      a fresh `--report-name` if preserving another version. Keep approved analysis
      configuration and full speaker notes unchanged. Text-only slides remain
      editable; illustrated labels are edited in source YAML and rebuilt.
-   - **Moodle/LMS (`moodle-export`)**: offline PDFs and optional CSV/ZIP upload.
+   - **Moodle/LMS (`moodle-export`)**: offline PDFs and optional CSV/ZIP upload, following [moodle](references/moodle.md).
    - **Email**: exact preview -> separate preview approval -> separately
      authorized send, following [email](references/email.md).
 9. After every output-changing action or failure, refresh the private index.
