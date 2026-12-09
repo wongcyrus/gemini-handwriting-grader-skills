@@ -1,5 +1,6 @@
 """Generate reviewed score workbooks and scored script PDFs."""
 
+import io
 import math
 import re
 import unicodedata
@@ -140,6 +141,54 @@ def merge_pdfs(root, rows, name):
         writer.close()
 
 
+def _divider_page_pdf(label, width=595, height=842):
+    """Render a centered section-divider PDF page in memory."""
+    w, h = max(200, int(round(width))), max(200, int(round(height)))
+    image = Image.new("RGB", (w, h), "white")
+    try:
+        draw = ImageDraw.Draw(image)
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", size=max(36, w // 10))
+        except OSError:
+            font = ImageFont.load_default(size=max(36, w // 10))
+        draw.text((w / 2, h / 2), label, fill="black", font=font, anchor="mm")
+        buf = io.BytesIO()
+        image.save(buf, format="PDF")
+        buf.seek(0)
+        return buf
+    finally:
+        image.close()
+
+
+def merge_sample_pdf(root, samples, count, name):
+    """Merge High/Middle/Low sample scripts with a divider page before each section."""
+    first = PdfReader(str(root / samples[0]["pdf"])).pages[0]
+    width, height = float(first.mediabox.width), float(first.mediabox.height)
+    sections = (
+        ("High", samples[:count]),
+        ("Middle", samples[count:2 * count]),
+        ("Low", samples[2 * count:]),
+    )
+    writer = PdfWriter()
+    try:
+        for label, group in sections:
+            writer.append(_divider_page_pdf(label, width, height))
+            for row in group:
+                writer.append(str(root / row["pdf"]))
+        with (root / name).open("xb") as file:
+            writer.write(file)
+    finally:
+        writer.close()
+
+
+def _write_sample_set(root, subset, suffix=""):
+    created = set()
+    for count in (3, 5):
+        samples = sample_rows(subset, count)
+        actual = len(samples) // 3
+        if actual and actual not in created:
+            merge_sample_pdf(root, samples, actual, f"sampleOf{actual}{suffix}.pdf")
+            created.add(actual)
 def sample_rows(rows, n):
     count = min(n, len(rows) // 3)
     if not count:
@@ -155,7 +204,7 @@ def passing_policy(config, questions):
         raise ValueError("reporting must be a mapping")
     threshold = reporting.get("pass_mark")
     inclusive = reporting.get("passing_includes_equal")
-    if threshold is None and inclusive is None:
+    if threshold is None and inclusive in (None, True):
         maximum = sum(Decimal(str(question["marks"])) for question in questions)
         return float(maximum * Decimal("0.4")), True
     if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
@@ -226,23 +275,13 @@ def create_reports(config, config_dir, config_path, *, run_id=None):
     scored_scripts(root, grading_root, regions, rows, questions, config["layout"]["pages_per_student"],
                    manifest.get("effective_crops", {}))
     merge_pdfs(root, rows, "all.pdf")
-    created_samples = set()
-    for count in (3, 5):
-        samples = sample_rows(rows, count)
-        actual = len(samples) // 3
-        if actual and actual not in created_samples:
-            merge_pdfs(root, samples, f"sampleOf{actual}.pdf")
-            created_samples.add(actual)
+    _write_sample_set(root, rows)
+    nonzero = [row for row in rows if row["total"] > 0]
+    _write_sample_set(root, nonzero, "_nonzero")
     if policy is not None:
         threshold, inclusive = policy
         passing = passing_rows(rows, threshold, inclusive)
-        created_samples = set()
-        for count in (3, 5):
-            samples = sample_rows(passing, count)
-            actual = len(samples) // 3
-            if actual and actual not in created_samples:
-                merge_pdfs(root, samples, f"sampleOf{actual}_only_pass.pdf")
-                created_samples.add(actual)
+        _write_sample_set(root, passing, "_only_pass")
     read_approved_grading(config, config_dir, config_path, run_id=run_id)
     if file_hash(grading_root / "review.xlsx") != review_hash or file_hash(grading_root / "approval.json") != approval_hash:
         raise ValueError("Grading approval changed during report generation; discard the partial reports")

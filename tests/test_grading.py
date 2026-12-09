@@ -1326,7 +1326,8 @@ class GradingTests(unittest.TestCase):
         for maxima, threshold in (([10], 4), ([3], 1.2), ([2.5, 2.5], 2), ([0.1, 0.2], 0.12)):
             questions = [{"marks": marks} for marks in maxima]
             for config in ({}, {"reporting": {}}, {"reporting": None},
-                           {"reporting": {"pass_mark": None, "passing_includes_equal": None}}):
+                           {"reporting": {"pass_mark": None, "passing_includes_equal": None}},
+                           {"reporting": {"pass_mark": None, "passing_includes_equal": True}}):
                 with self.subTest(maxima=maxima, config=config):
                     policy = passing_policy(config, questions)
                     self.assertEqual(policy, (threshold, True))
@@ -1349,6 +1350,26 @@ class GradingTests(unittest.TestCase):
         self.assertEqual([row["total"] for row in passing_rows(rows, *custom)], [6, 7, 8, 9])
         with self.assertRaisesRegex(ValueError, "pass_mark"):
             passing_policy({"reporting": {"pass_mark": 5}}, questions)
+
+    def test_sample_pdf_inserts_section_dividers_and_excludes_zero_marks(self):
+        from pypdf import PdfReader
+        from handwriting_grader.reporting import _write_sample_set, _divider_page_pdf
+
+        pdfs_dir = self.root / "pdfs"
+        pdfs_dir.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for idx, total in enumerate([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]):
+            name = f"pdfs/s{idx}.pdf"
+            (self.root / name).write_bytes(_divider_page_pdf(f"S{idx}").getvalue())
+            rows.append({"script_index": idx, "total": total, "pdf": name})
+        _write_sample_set(self.root, rows)
+        nonzero = [r for r in rows if r["total"] > 0]
+        _write_sample_set(self.root, nonzero, "_nonzero")
+        reader_all = PdfReader(str(self.root / "sampleOf3.pdf"))
+        reader_nz = PdfReader(str(self.root / "sampleOf3_nonzero.pdf"))
+        self.assertEqual(len(reader_all.pages), 12)  # 3 dividers + 9 scripts
+        self.assertEqual(len(reader_nz.pages), 12)
+        self.assertFalse((self.root / "sampleOf5_nonzero.pdf").exists())
 
     def test_report_text_is_not_written_as_formulas(self):
         rows = [{"script_index": 0, "id": "=1+1", "name": "=2+2", "class": "A",
