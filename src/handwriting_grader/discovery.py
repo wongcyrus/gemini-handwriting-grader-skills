@@ -79,10 +79,14 @@ def validate_model_eligibility(model: str, agent: Optional[str] = None) -> None:
 
     if agent == "analytics_image":
         ver_img = re.match(r"^gemini-(\d+)(?:\.(\d+))?(?:-|$)", model_name)
-        if not ver_img or int(ver_img.group(1)) < 3 or "image" not in model_name:
+        nano_img = re.match(r"^gemini-nano-banana-(\d+)(?:\.(\d+))?(?:-|$)", model_name)
+        valid_std = bool(ver_img and int(ver_img.group(1)) >= 3 and "image" in model_name)
+        valid_nano = bool(nano_img and int(nano_img.group(1)) >= 2)
+        if not (valid_std or valid_nano):
             raise ValueError(
                 f"Invalid model '{model}' for agent 'analytics_image': "
-                f"Infographic generation requires a Gemini 3+ image model (e.g. 'gemini-3-pro-image' or 'gemini-3.1-flash-image')."
+                "Infographic generation requires a Gemini 3+ image model or Gemini Nano Banana 2+ "
+                "(e.g. 'gemini-nano-banana-3', 'gemini-3-pro-image', or 'gemini-3.1-flash-image')."
             )
         return
 

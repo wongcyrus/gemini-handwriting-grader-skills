@@ -143,6 +143,15 @@ class TestModelValidation(unittest.TestCase):
                 load_model_settings(cfg, "annotation")
             self.assertIn("Models older than Gemini 3.8 are not supported", str(ctx.exception))
 
+    def test_nano_banana_models_accepted_for_analytics_image(self):
+        from handwriting_grader.discovery import validate_model_eligibility
+
+        for model in ("gemini-nano-banana-2", "gemini-nano-banana-2.1", "gemini-nano-banana-3",
+                      "gemini-3.1-flash-image", "gemini-3-pro-image"):
+            validate_model_eligibility(model, agent="analytics_image")
+        with self.assertRaises(ValueError):
+            validate_model_eligibility("gemini-nano-banana-1", agent="analytics_image")
+
 
 if __name__ == "__main__":
     unittest.main()
