@@ -7,12 +7,10 @@ Use `moodle-export` to release individual marks, personalized AI feedback (when 
 1. In your Moodle course, turn editing on and **Add an activity or resource → Assignment**.
 2. Name the assignment (for example, the exam name).
 3. Under **Submission types**, **uncheck** *Online text* and *File submissions* (students submitted on paper, not in Moodle).
-4. Under **Feedback types**, enable:
-   - **Feedback comments**
-   - **Feedback files**
-   - **Offline grading worksheet**
-5. Under **Grade**, set **Maximum grade** to match the approved rubric total marks.
-6. Save the assignment.
+4. Under **Feedback types**, enable **Feedback comments**, **Feedback files**, and **Offline grading worksheet** (leave *Annotate PDF* unchecked and *Comment inline* set to `No`).
+5. Under **Notifications**, check *Default for 'Notify student'* (`Yes` notifies students on upload; set to `No` if you prefer to release silently first).
+6. Under **Grade**, set **Type** to `Point`, **Maximum grade** to the approved rubric total marks, and optionally **Grade to pass** to the exam pass mark.
+7. Save the assignment.
 
 ## 2. Download the Moodle CSV(s)
 
