@@ -297,6 +297,20 @@ class TestTelemetryTracker(unittest.TestCase):
         # Empty / None model -> None
         self.assertIsNone(get_thinking_config("", is_reasoning=True))
 
+    def test_embedding_model_pricing_uses_known_tokens(self):
+        from types import SimpleNamespace
+        from handwriting_grader.telemetry import TelemetryTracker
+
+        tracker = TelemetryTracker()
+        trace = tracker.record_call(
+            "embedding", "Q1", "gemini-embedding-2",
+            SimpleNamespace(prompt_token_count=1_000_000, total_token_count=1_000_000),
+            0.1,
+        )
+        self.assertEqual(trace.cost_usd, 0.2)
+        unknown = tracker.record_call("embedding", "Q1", "gemini-embedding-2", None, 0.1)
+        self.assertIsNone(unknown.cost_usd)
+
 
 if __name__ == "__main__":
     unittest.main()

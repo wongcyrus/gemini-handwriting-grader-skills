@@ -633,9 +633,16 @@ class ScoreServer(ThreadingHTTPServer):
                 started = time.monotonic()
                 res = client.models.embed_content(model=model_name, contents=norm_map[norm_k])
                 if self.embedding_tracker is not None:
+                    usage = getattr(res, "usage_metadata", None)
+                    if usage is None and getattr(res, "embeddings", None):
+                        stats = getattr(res.embeddings[0], "statistics", None)
+                        tok = getattr(stats, "token_count", None)
+                        if tok is not None:
+                            from types import SimpleNamespace
+                            usage = SimpleNamespace(prompt_token_count=int(tok), total_token_count=int(tok))
                     self.embedding_tracker.record_call(
                         "embedding", f"Question {q_num}", model_name,
-                        getattr(res, "usage_metadata", None), time.monotonic() - started,
+                        usage, time.monotonic() - started,
                     )
                 if not res.embeddings or not res.embeddings[0].values:
                     raise ValueError("Embedding response returned no vector")
