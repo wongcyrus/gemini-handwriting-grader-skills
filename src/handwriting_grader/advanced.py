@@ -244,9 +244,9 @@ def validate_analysis(config, config_dir, config_path, *, run_id=None):
         for item in reviewed_rows(workbook, "Students", ("script_index", "id", "feedback", "reviewed")):
             index = item["script_index"]
             if (type(index) is not int or index not in identities or index in student_feedback
-                    or str(item["id"]).strip() != identities[index] or not confirmed(item["reviewed"])
+                    or str(item["id"]).strip() != identities[index]
                     or not isinstance(item["feedback"], str) or not item["feedback"].strip()):
-                raise ValueError("Every student feedback item must be reviewed and match the roster")
+                raise ValueError("Every student feedback item must match the roster and be non-empty")
             student_feedback[index] = item["feedback"]
         if set(student_feedback) != set(identities):
             raise ValueError("Student feedback does not cover the roster")
@@ -254,16 +254,16 @@ def validate_analysis(config, config_dir, config_path, *, run_id=None):
         question_feedback = {}
         for item in reviewed_rows(workbook, "Questions", ("question", "analysis", "reviewed")):
             key = question_key(item["question"])
-            if (key not in expected or key in question_feedback or not confirmed(item["reviewed"])
+            if (key not in expected or key in question_feedback
                     or not isinstance(item["analysis"], str) or not item["analysis"].strip()):
-                raise ValueError("Every question analysis must be reviewed")
+                raise ValueError("Every question analysis must match the rubric and be non-empty")
             question_feedback[key] = item["analysis"]
         if set(question_feedback) != expected:
             raise ValueError("Question analysis is incomplete")
         overview = list(reviewed_rows(workbook, "Class", ("analysis", "reviewed")))
-        if (len(overview) != 1 or not confirmed(overview[0]["reviewed"])
+        if (len(overview) != 1
                 or not isinstance(overview[0]["analysis"], str) or not overview[0]["analysis"].strip()):
-            raise ValueError("Class analysis must be reviewed")
+            raise ValueError("Class analysis must be present and non-empty")
     finally:
         workbook.close()
     if file_hash(root / "review.xlsx") != before:

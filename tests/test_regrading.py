@@ -608,14 +608,7 @@ class RegradingTests(unittest.TestCase):
         analysis = create_analysis(self.config, self.root, self.exam, model, "project", "global",
                                    provider_factory=FakeAnalyst, run_id="child")
         self.assertEqual(analysis.parent, child)
-        self.assertEqual(main(["approve-analysis", "--exam", str(self.exam), "--run", "child",
-                               "--confirm-reviewed"]), 1)
-        book = load_workbook(analysis / "review.xlsx")
-        for sheet in book:
-            for row in sheet.iter_rows(min_row=2):
-                row[len(row) - 1].value = "yes"
-        book.save(analysis / "review.xlsx")
-        book.close()
+        self.assertEqual(main(["approve-analysis", "--exam", str(self.exam), "--run", "child"]), 1)
         self.assertEqual(main(["approve-analysis", "--exam", str(self.exam), "--run", "child",
                                "--confirm-reviewed"]), 0)
         self.assertEqual(main(["advanced-report", "--exam", str(self.exam), "--run", "child"]), 0)

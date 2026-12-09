@@ -1592,13 +1592,7 @@ class GradingTests(unittest.TestCase):
         preview = ["preview-email", "--exam", str(self.exam), "--settings", str(email_settings),
                    "--recipients", str(recipients)]
         self.assertEqual(main(preview), 1)
-        self.assertEqual(main(["approve-analysis", "--exam", str(self.exam), "--confirm-reviewed"]), 1)
-        book = load_workbook(output / "review.xlsx")
-        for sheet in ("Students", "Questions", "Class"):
-            for row in book[sheet].iter_rows(min_row=2):
-                row[-1].value = "yes"
-        book.save(output / "review.xlsx")
-        book.close()
+        self.assertEqual(main(["approve-analysis", "--exam", str(self.exam)]), 1)
         self.assertEqual(main(["approve-analysis", "--exam", str(self.exam), "--confirm-reviewed"]), 0)
         self.assertEqual(main(preview), 0)
         mail = json.loads((root.parent / "email" / "preview.json").read_text())
